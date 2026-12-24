@@ -1,0 +1,134 @@
+// Plays every game in a real browser at phone, tablet and laptop size.
+// Run with: CHROME=/path/to/chrome npm run test:browser. Pictures go to test/shots/.
+import http from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+const root = new URL('..', import.meta.url).pathname;
+const server = http.createServer(async (req, res) => {
+  const path = normalize(new URL(req.url, 'http://x').pathname).replace(/^\/$/, '/index.html');
+  try {
+    const body = await readFile(join(root, path));
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(body);
+  } catch { res.writeHead(404).end(); }
+}).listen(0);
+const base = `http://localhost:${server.address().port}/`;
+const shots = join(root, 'test/shots');
+await mkdir(shots, { recursive: true });
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME });
+const SIZES = { phone: [360, 740, true], tablet: [800, 1280, true], laptop: [1366, 700, false] };
+
+await Promise.all(Object.entries(SIZES).flatMap(([size, [width, height, touch]]) => ['en', 'bn'].map(async (lang) => {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+    // The emulated screen reports a single touch point; real phones report 5 or more.
+    if (touch) await context.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 }));
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.location().url) && errors.push(m.text()));
+    const shot = async (name) => {
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(wide <= 0, `${size} ${lang} ${name} is ${wide}px too wide`);
+      await page.screenshot({ path: join(shots, `${size}-${lang}-${name}.png`) });
+    };
+    await page.goto(base);
+    await page.evaluate(() => document.fonts.ready);
+    if (lang === 'bn') await page.click('button[lang=bn]');
+    const covered = await page.evaluate(() => {
+      const box = (n) => n.getBoundingClientRect();
+      const range = document.createRange(); range.selectNodeContents(document.querySelector('h1'));
+      const h = range.getBoundingClientRect();
+      const hits = [...document.querySelectorAll('.bar button')].some((b) => { const r = box(b); return r.left < h.right && r.right > h.left && r.top < h.bottom - 14 && r.bottom > h.top + 14; });
+      const cards = [...document.querySelectorAll('.deck li')];
+      const hidden = cards.some((c, i) => cards[i + 1] && innerWidth < 720 && box(c.querySelector('.how')).bottom > box(cards[i + 1]).top);
+      return { hits, hidden };
+    });
+    assert.deepEqual(covered, { hits: false, hidden: false }, `${size} ${lang} home`);
+    await shot('home');
+
+    // Truth or dare asks for players first, then comes back to the game.
+    await page.click('.deck li:nth-child(2) button');
+    await page.click('.card .btn');
+    for (const name of lang === 'en' ? ['Rafi', 'Nila', 'Sami', 'Tuli', 'Joy'] : ['রাফি', 'নীলা', 'সামি', 'তুলি', 'জয়']) {
+      await page.fill('#player-name', name);
+      await page.keyboard.press('Enter');
+    }
+    assert.equal(await page.locator('.players li').count(), 5);
+    await shot('players');
+    await page.click('main > .row .btn');
+    const first = await page.textContent('.turn .big');
+    await shot('truth-turn');
+    await page.click('.pick:last-child');
+    const prompt = await page.textContent('.card .big');
+    await page.click('.card .btn:last-child');
+    assert.notEqual(await page.textContent('.card .big'), prompt);
+    await shot('truth-card');
+    await page.click('.card .btn.solid');
+    assert.notEqual(await page.textContent('.turn .big'), first);
+
+    // Bottle and wheel
+    await page.goto(`${base}#spin`);
+    await page.click('main .btn.solid');
+    await page.waitForFunction(() => document.querySelector('.result').textContent);
+    assert.equal(await page.textContent('.result'), await page.textContent('.seat.win'));
+    await shot('bottle');
+    await page.click('main .row:last-child .btn');
+    await page.waitForSelector('.card');
+    await shot('bottle-dare');
+    await page.click('.tabs .btn:last-child');
+    await page.click('main .btn.solid');
+    await page.waitForFunction(() => document.querySelector('.result').textContent);
+    await shot('wheel');
+    await page.click('summary');
+    await page.fill('#slice-0', 'Custom <b>one</b>');
+    await page.locator('#slice-0').blur();
+    assert.ok((await page.textContent('.turns')).includes('Custom <b>one</b>'), 'typed text stays text');
+    await page.reload();
+    await page.click('.tabs .btn:last-child');
+    assert.equal(await page.inputValue('#slice-0'), 'Custom <b>one</b>');
+
+    // Finger picker
+    await page.goto(`${base}#finger-picker`);
+    if (touch) {
+      const cdp = await context.newCDPSession(page);
+      const at = (list) => list.map(([x, y], id) => ({ x: x * width, y: y * height, id }));
+      await shot('finger-start');
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at([[0.25, 0.3]]) });
+      await page.waitForTimeout(3500);
+      assert.equal(await page.locator('.disc.win').count(), 0, 'one finger alone is never picked');
+      const all = [[0.25, 0.3], [0.75, 0.35], [0.3, 0.65], [0.72, 0.7]];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(all) });
+      await page.waitForTimeout(500);
+      assert.equal(await page.locator('.disc').count(), 4);
+      await shot('finger-hold');
+      // Lifting one finger restarts the count
+      await page.waitForTimeout(2000);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: at(all).slice(3) });
+      await page.waitForTimeout(1500);
+      assert.equal(await page.locator('.disc.win').count(), 0);
+      assert.equal(await page.locator('.disc').count(), 3);
+      await page.waitForSelector('.disc.win');
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else {
+      await shot('finger-start');
+      await page.click('.foot .btn');
+    }
+    await page.waitForSelector('.stage .card');
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('.disc.win').count(), 1);
+    const [win, card] = await page.evaluate(() => ['.disc.win', '.stage .card'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; }));
+    if (win[1] > card[0] + 8 && win[0] < card[1] - 8) console.log(`  overlap at ${size} ${lang}`, win, card);
+    assert.ok(card[0] >= 0 && card[1] <= card[2], `${size} ${lang}: the dare card is cut off`);
+    await shot('finger-picked');
+    await page.click('.stage .card .btn.solid');
+    assert.equal(await page.locator('.stage .card').count(), 0);
+    assert.deepEqual(errors, [], `${size} ${lang}`);
+    console.log(`ok ${size} ${lang}`);
+    await context.close();
+})));
+await browser.close();
+server.close();

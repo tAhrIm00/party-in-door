@@ -2,6 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDeck, randomInt, wheelAngle, bottleAngle } from '../js/random.js';
 import { DARES, TRUTHS, WHEEL } from '../js/content/prompts.js';
+import { WORDS } from '../js/content/words.js';
+import { FORBIDDEN } from '../js/content/forbidden.js';
+import { MOVIES } from '../js/content/movies.js';
+import { addPoints, standings, winners } from '../js/scores.js';
+import { tiltReader } from '../js/tilt.js';
 import { allText } from '../js/i18n.js';
 import { store, addPlayer, MAX_PLAYERS } from '../js/store.js';
 import { labelLines, slotColor } from '../js/games/spin.js';
@@ -60,4 +65,45 @@ test('long wheel labels split into two lines at a space', () => {
   assert.deepEqual(labelLines('Dance'), ['Dance']);
   assert.deepEqual(labelLines('Pick the next player'), ['Pick the', 'next player']);
   assert.deepEqual(labelLines('Abcdefghijklmnopqrst'), ['Abcdefghijklmnopqrst']);
+});
+
+test('every word, banned word and film exists in both languages, once per pack', () => {
+  const bangla = /[\u0980-\u09ff]/;
+  for (const [packs, size] of [[WORDS, 20], [MOVIES, 8]]) {
+    for (const [id, list] of Object.entries(packs)) {
+      assert.ok(allText.en[`pack_${id}`], `${id} has no name`);
+      assert.ok(list.length >= size, `${id} is short`);
+      for (const lang of ['en', 'bn']) assert.equal(new Set(list.map((w) => w[lang])).size, list.length, `${id} repeats a word in ${lang}`);
+      for (const w of list) assert.match(w.bn, bangla);
+    }
+  }
+  for (const card of FORBIDDEN) {
+    assert.equal(card.enBanned.length, 4, card.en);
+    assert.equal(card.bnBanned.length, 4, card.en);
+    assert.ok(!card.enBanned.some((w) => w.toLowerCase() === card.en.toLowerCase()));
+    for (const w of [card.bn, ...card.bnBanned]) assert.match(w, bangla);
+  }
+});
+
+test('points add up per game, never go below zero, and ties share the win', () => {
+  store.players.splice(0, Infinity, 'Rafi', 'Nila', 'Sami');
+  store.scores = {};
+  assert.deepEqual(winners('truth'), []);
+  addPoints('truth', 'Nila', 2); addPoints('truth', 'Rafi', -3); addPoints('spin', 'Sami');
+  assert.deepEqual(standings('truth').map((p) => [p.name, p.points]), [['Nila', 2], ['Rafi', 0], ['Sami', 0]]);
+  addPoints('truth', 'Sami', 2);
+  assert.deepEqual(winners('truth').map((p) => p.name), ['Nila', 'Sami']);
+  assert.deepEqual(winners('spin').map((p) => p.name), ['Sami']);
+});
+
+test('nodding down means got it, up means pass, once per nod, in any rotation', () => {
+  for (const [upright, down, up] of [[[90, 0], [160, 0], [15, 0]], [[0, 88], [180, 20], [0, 15]], [[0, -88], [180, -20], [0, -15]]]) {
+    const read = tiltReader();
+    assert.equal(read(...down), null, 'nothing counts before the phone is upright');
+    assert.equal(read(...upright), null);
+    assert.equal(read(...down), 'got');
+    assert.equal(read(...down), null);
+    assert.equal(read(...upright), null);
+    assert.equal(read(...up), 'pass');
+  }
 });

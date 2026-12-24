@@ -2,6 +2,8 @@ import { el } from '../dom.js';
 import { t, num } from '../i18n.js';
 import { store } from '../store.js';
 import { randomInt, createDeck } from '../random.js';
+import { award, keepsScore, peopleButtons } from '../scores.js';
+import { openDialog } from '../dialog.js';
 import { DARES } from '../content/prompts.js';
 import { playerEmoji } from '../emoji.js';
 
@@ -79,7 +81,13 @@ function fingers({ onLeave, rerender }) {
     hint.remove();
     foot.remove();
     const all = [...discs.values()];
-    reveal({ stage, discs: all, winner: all[randomInt(all.length)], title: t('itsYou'), again: rerender, onLeave });
+    reveal({ stage, discs: all, winner: all[randomInt(all.length)], title: t('itsYou'), again: whoDidIt, onLeave });
+  }
+  // Fingers have no names, so the group says whose finger it was.
+  function whoDidIt() {
+    if (!keepsScore()) return rerender();
+    const done = (name) => { if (name) award('finger', name); dialog.close(); rerender(); };
+    const dialog = openDialog('sheet', el('h2', { class: 'big' }, t('whoDid')), peopleButtons(done), el('div', { class: 'row' }, el('button', { class: 'btn', type: 'button', onclick: () => done() }, t('noPoint'))));
   }
   function place(disc, event) {
     const box = stage.getBoundingClientRect();
@@ -146,7 +154,7 @@ function names({ onLeave, needPlayers, rerender }) {
       bottom.remove();
       stage.classList.remove('names');
       stage.replaceChildren(...discs.map((d) => d.node));
-      reveal({ stage, discs, winner: discs[index], title: t('itsYouNamed', { name: store.players[index] }), again: rerender, onLeave });
+      reveal({ stage, discs, winner: discs[index], title: t('itsYouNamed', { name: store.players[index] }), again: () => { award('finger', store.players[index]); rerender(); }, onLeave });
     }, 1600);
   }
   onLeave(() => clearTimeout(timer));

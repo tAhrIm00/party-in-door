@@ -4,13 +4,23 @@ import { store, save, addPlayer, MAX_NAME } from './store.js';
 import { finger } from './games/finger.js';
 import { truth } from './games/truth.js';
 import { spin } from './games/spin.js';
+import { charades, reverse, forbidden } from './games/round.js';
+import { movie } from './games/movie.js';
+import { word } from './games/word.js';
 import { playerEmoji } from './emoji.js';
+import { openScores } from './scores.js';
 
 // To add a game: write js/games/<name>.js, add its texts to i18n.js, and list it here.
+// `scores` shows the trophy button; points are added inside each game.
 const GAMES = [
-  { id: 'finger-picker', key: 'finger', color: 'orange', icon: 'finger', screen: finger, fill: true },
-  { id: 'truth-or-dare', key: 'truth', color: 'blue', icon: 'truth', screen: truth },
-  { id: 'spin', key: 'spin', color: 'yellow', icon: 'spin', screen: spin },
+  { id: 'finger-picker', key: 'finger', color: 'orange', screen: finger, fill: true, scores: true },
+  { id: 'truth-or-dare', key: 'truth', color: 'blue', screen: truth, scores: true },
+  { id: 'charades', key: 'charades', color: 'yellow', screen: charades, scores: true },
+  { id: 'reverse-charades', key: 'reverse', color: 'pink', screen: reverse, scores: true },
+  { id: 'forbidden-words', key: 'forbidden', color: 'green', screen: forbidden, scores: true },
+  { id: 'guess-the-movie', key: 'movie', color: 'orange', screen: movie, scores: true },
+  { id: 'random-word', key: 'word', color: 'blue', screen: word },
+  { id: 'spin', key: 'spin', color: 'yellow', screen: spin, scores: true },
 ];
 
 const root = document.getElementById('app');
@@ -23,14 +33,16 @@ function langButton() {
   const next = store.lang === 'en' ? 'bn' : 'en';
   return el('button', { class: 'btn small', type: 'button', lang: next, onclick: () => { store.lang = next; save(); render(); } }, t('other'));
 }
-function bar(title) {
+const addPlayers = () => { returnTo = location.hash.slice(1); go('players'); };
+function bar(title, scoreKey) {
   return el('header', { class: 'bar' },
     el('button', { class: 'back', type: 'button', 'aria-label': t('back'), onclick: () => go('games') }, icon('back', 28)),
-    el('h1', { tabindex: -1 }, title), langButton());
+    el('h1', { tabindex: -1 }, title),
+    scoreKey && el('button', { class: 'btn small trophy', type: 'button', 'aria-label': t('scores'), onclick: () => openScores(scoreKey, { addPlayers, rerender: render }) }, icon('scores', 24)), langButton());
 }
 function needPlayers() {
   return el('main', { class: 'wrap' }, el('div', { class: 'card' }, el('p', { class: 'big' }, t('needTwo')),
-    el('div', { class: 'row' }, el('button', { class: 'btn solid', type: 'button', onclick: () => { returnTo = location.hash.slice(1); go('players'); } }, t('addPlayers')))));
+    el('div', { class: 'row' }, el('button', { class: 'btn solid', type: 'button', onclick: addPlayers }, t('addPlayers')))));
 }
 
 function home() {
@@ -39,7 +51,7 @@ function home() {
       el('button', { class: 'btn small manage', type: 'button', onclick: () => { returnTo = 'games'; go('players'); } }, store.players.length ? `${t('players')} ${num(store.players.length)}` : t('addPlayers')), langButton()),
     el('ul', { class: 'deck' }, GAMES.map((game) => el('li', {},
       el('button', { class: `game c-${game.color}`, type: 'button', onclick: () => go(game.id) },
-        el('span', {}, el('span', { class: 'name big' }, t(game.key)), el('span', { class: 'how' }, t(`${game.key}How`))), icon(game.icon))))),
+        el('span', {}, el('span', { class: 'name big' }, t(game.key)), el('span', { class: 'how' }, t(`${game.key}How`))), icon(game.key))))),
     el('p', { class: 'soon' }, t('soon')));
 }
 
@@ -69,7 +81,7 @@ function render() {
   const game = GAMES.find((g) => g.id === id);
   if (game) {
     const parts = game.screen({ onLeave: (fn) => leave.push(fn), needPlayers, rerender: render });
-    root.replaceChildren(el('div', { class: game.fill ? `fill c-${game.color}` : '' }, bar(t(game.key)), ...parts.filter(Boolean)));
+    root.replaceChildren(el('div', { class: game.fill ? `fill c-${game.color}` : '' }, bar(t(game.key), game.scores && game.key), ...parts.filter(Boolean)));
   } else root.replaceChildren(id === 'players' ? players() : home());
 }
 

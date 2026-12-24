@@ -2,7 +2,8 @@ import { el } from '../dom.js';
 import { t, num } from '../i18n.js';
 import { store, save } from '../store.js';
 import { randomInt, createDeck, wheelAngle, bottleAngle } from '../random.js';
-import { emoji, playerEmoji } from '../emoji.js';
+import { playerEmoji } from '../emoji.js';
+import { award } from '../scores.js';
 import { DARES, WHEEL } from '../content/prompts.js';
 
 const COLORS = ['orange', 'blue', 'yellow', 'pink', 'green'];
@@ -48,14 +49,15 @@ function bottle(onLeave) {
   const glass = el('g', { class: 'turns' },
     el('path', { d: 'M46 25h8v12c0 5 7 7 7 15v20a4 4 0 0 1-4 4H43a4 4 0 0 1-4-4V52c0-8 7-10 7-15z', fill: '#0a6b58' }),
     el('rect', { x: 45, y: 21, width: 10, height: 6, rx: 1.5, fill: '#10214f' }),
-    el('g', { transform: 'translate(40.500 49.500) scale(.19)' }, [...emoji('tongue').children]));
+    el('rect', { x: 39, y: 54, width: 22, height: 13, fill: '#ffc93c' }));
   const result = el('p', { class: 'result big', role: 'status' });
   const extra = el('div');
   const go = spinner(glass, people.length, bottleAngle, onLeave, (i) => {
     seats[i].classList.add('win');
     result.textContent = people[i];
     extra.replaceChildren(el('button', { class: 'btn', type: 'button', onclick: () => {
-      extra.replaceChildren(el('div', { class: 'card', role: 'status', style: 'margin-top:22px' }, el('p', { class: 'kind' }, t('dareNamed', { name: people[i] })), el('p', { class: 'big' }, deal()[store.lang])));
+      extra.replaceChildren(el('div', { class: 'card', role: 'status', style: 'margin-top:22px' }, el('p', { class: 'kind' }, t('dareNamed', { name: people[i] })), el('p', { class: 'big' }, deal()[store.lang]),
+        el('div', { class: 'row' }, el('button', { class: 'btn solid', type: 'button', onclick: () => { award('spin', people[i]); extra.replaceChildren(); } }, t('did')))));
       extra.scrollIntoView({ block: 'nearest' });
     } }, t('giveDare')));
     extra.className = 'row';
@@ -94,7 +96,7 @@ function wheel(onLeave, rerender) {
     const size = Math.min(7, 66 / Math.max(...lines.map((l) => [...l].length)), 90 / labels.length / lines.length);
     return el('g', {}, el('path', { d: slicePath(i, labels.length), fill }),
       lines.map((line, n) => el('text', { x: 93, y: 50 + (n - (lines.length - 1) / 2) * size, class: 'big', fill: ink, 'font-size': size, 'text-anchor': 'end', 'dominant-baseline': 'central', transform: `rotate(${mid - 90} 50 50)` }, line)));
-  }), el('circle', { cx: 50, cy: 50, r: 10, fill: '#10214f' }), el('g', { transform: 'translate(41.500 41.500) scale(.17)' }, [...emoji('shock').children]));
+  }), el('circle', { cx: 50, cy: 50, r: 6, fill: '#10214f' }));
   const result = el('p', { class: 'result big', role: 'status' });
   const go = spinner(disc, labels.length, wheelAngle, onLeave, (i) => { result.textContent = labels[i]; });
   const button = el('button', { class: 'btn solid', type: 'button', disabled: labels.length < 2, onclick: () => { result.textContent = ''; go(button); } }, t('spinNow'));

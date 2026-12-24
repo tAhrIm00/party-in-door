@@ -1,0 +1,48 @@
+// Each card: the word to describe, then the four words that may not be said.
+export const FORBIDDEN = [
+  ['Umbrella | rain, wet, open, hand', 'ছাতা | বৃষ্টি, ভেজা, খোলা, হাত'],
+  ['Mosquito | bite, blood, net, night', 'মশা | কামড়, রক্ত, মশারি, রাত'],
+  ['Wedding | bride, groom, marry, guest', 'বিয়ে | বর, কনে, কাজী, দাওয়াত'],
+  ['Mango | fruit, yellow, summer, sweet', 'আম | ফল, হলুদ, গরমকাল, মিষ্টি'],
+  ['Cricket | bat, ball, run, wicket', 'ক্রিকেট | ব্যাট, বল, রান, উইকেট'],
+  ['Rickshaw | three, wheel, pull, ride', 'রিকশা | তিন, চাকা, চালক, চড়া'],
+  ['Mirror | look, face, glass, see', 'আয়না | দেখা, মুখ, কাচ, চেহারা'],
+  ['Birthday | cake, born, candle, year', 'জন্মদিন | কেক, জন্ম, মোমবাতি, বছর'],
+  ['Ghost | scary, dead, night, white', 'ভূত | ভয়, মরা, রাত, সাদা'],
+  ['Homework | school, teacher, write, home', 'হোমওয়ার্ক | স্কুল, শিক্ষক, লেখা, বাড়ি'],
+  ['Elephant | big, trunk, animal, grey', 'হাতি | বড়, শুঁড়, প্রাণী, ধূসর'],
+  ['Selfie | photo, phone, camera, face', 'সেলফি | ছবি, ফোন, ক্যামেরা, মুখ'],
+  ['Moon | night, sky, round, light', 'চাঁদ | রাত, আকাশ, গোল, আলো'],
+  ['Traffic jam | car, road, late, stuck', 'যানজট | গাড়ি, রাস্তা, দেরি, আটকা'],
+  ['Biryani | rice, meat, spicy, eat', 'বিরিয়ানি | চাল, মাংস, মসলা, খাওয়া'],
+  ['Doctor | sick, hospital, medicine, patient', 'ডাক্তার | অসুখ, হাসপাতাল, ওষুধ, রোগী'],
+  ['Pillow | sleep, head, bed, soft', 'বালিশ | ঘুম, মাথা, বিছানা, নরম'],
+  ['Football | goal, kick, team, World Cup', 'ফুটবল | গোল, লাথি, দল, বিশ্বকাপ'],
+  ['Ice cream | cold, sweet, cone, melt', 'আইসক্রিম | ঠান্ডা, মিষ্টি, দুধ, গলা'],
+  ['Password | secret, phone, type, forget', 'পাসওয়ার্ড | গোপন, ফোন, লেখা, ভুলে যাওয়া'],
+  ['Thunder | rain, sound, sky, lightning', 'বজ্রপাত | বৃষ্টি, শব্দ, আকাশ, বিদ্যুৎ'],
+  ['Barber | hair, cut, scissors, beard', 'নাপিত | চুল, কাটা, কাঁচি, দাড়ি'],
+  ['Exam | test, study, pass, marks', 'পরীক্ষা | পড়া, পাস, নম্বর, প্রশ্ন'],
+  ['Tiger | stripes, Bengal, animal, Sundarbans', 'বাঘ | ডোরা, রয়েল বেঙ্গল, প্রাণী, সুন্দরবন'],
+  ['Kite | fly, string, wind, sky', 'ঘুড়ি | ওড়া, সুতা, বাতাস, আকাশ'],
+  ['Tea | drink, hot, cup, milk', 'চা | পান করা, গরম, কাপ, দুধ'],
+  ['Robot | machine, metal, human, future', 'রোবট | যন্ত্র, ধাতু, মানুষ, ভবিষ্যৎ'],
+  ['Snoring | sleep, loud, nose, night', 'নাক ডাকা | ঘুম, শব্দ, রাত, জোরে'],
+  ['Wi-Fi | internet, phone, password, signal', 'ওয়াই-ফাই | ইন্টারনেট, ফোন, পাসওয়ার্ড, সিগন্যাল'],
+  ['Beach | sea, sand, wave, water', 'সমুদ্রসৈকত | সাগর, বালু, ঢেউ, পানি'],
+  ['Vampire | blood, teeth, bat, night', 'ভ্যাম্পায়ার | রক্ত, দাঁত, বাদুড়, রাত'],
+  ['Baby | small, cry, milk, born', 'শিশু | ছোট, কান্না, দুধ, জন্ম'],
+  ['Balloon | air, pop, birthday, float', 'বেলুন | বাতাস, ফাটা, জন্মদিন, ওড়া'],
+  ['Snake | bite, poison, long, crawl', 'সাপ | কামড়, বিষ, লম্বা, ফণা'],
+  ['Library | book, read, quiet, borrow', 'লাইব্রেরি | বই, পড়া, চুপ, ধার'],
+  ['Cat | meow, pet, milk, mouse', 'বিড়াল | মিউ, পোষা, দুধ, ইঁদুর'],
+  ['Lift | up, down, floor, button', 'লিফট | ওপর, নিচ, তলা, বোতাম'],
+  ['Onion | cry, cut, cook, eyes', 'পেঁয়াজ | কান্না, কাটা, রান্না, চোখ'],
+  ['Alarm | wake, morning, clock, ring', 'অ্যালার্ম | জাগা, সকাল, ঘড়ি, বাজা'],
+  ['Superhero | power, save, cape, fly', 'সুপারহিরো | শক্তি, বাঁচানো, মুখোশ, ওড়া'],
+].map(([en, bn]) => ({ ...card(en, 'en'), ...card(bn, 'bn') }));
+
+function card(text, lang) {
+  const [word, banned] = text.split(' | ');
+  return { [lang]: word, [`${lang}Banned`]: banned.split(', ') };
+}

@@ -2,7 +2,7 @@
 
 Party games for a group sharing one screen, in English and Bangla. Browser version first. Android and iPhone come later. The name is a working title.
 
-Playable now: finger picker, truth or dare, and spin (a bottle, or a wheel you write yourself).
+Playable now: finger picker, truth or dare, charades, reverse charades, forbidden words, guess the movie, random word, and spin (a bottle, or a wheel you write yourself). Each game keeps its own points, except random word.
 
 ## Run it
 
@@ -21,11 +21,19 @@ There is no build step. Start a local server and open http://localhost:8080
 ## Where things are
 
 - `js/app.js`: the list of games, the home screen and the player list
-- `js/games/`: one file per game
+- `js/games/`: one file per game. `round.js` runs the three timed word games
+- `js/content/words.js`, `forbidden.js`, `movies.js`: the word packs, banned words and emoji film clues
+- `js/packs.js`: choosing packs and dealing from them
+- `js/scores.js`: points and the winner screen
+- `js/tilt.js`: nodding for got it or pass in charades. Browsers block this inside another site's frame, so the buttons always work too
 - `js/content/prompts.js`: truths, dares and the starter wheel, in both languages
 - `js/i18n.js`: all button and label texts
 - `js/emoji.js`: the emojis, and each player's colour and emoji
 - `css/app.css`: the card deck style
+
+## Rules for the look
+
+Emojis stand for people only. Objects such as cards, the bottle and the wheel have none. The film clues are the one exception, because the emojis are the puzzle.
 
 ## Rules for prompts
 

@@ -8,10 +8,16 @@ function load() {
   try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; }
 }
 
+const ids = (value, start) => (Array.isArray(value) && value.length && value.every((id) => typeof id === 'string') ? value : start);
+
 const saved = load();
 export const store = {
   lang: saved.lang === 'bn' ? 'bn' : 'en',
   players: Array.isArray(saved.players) ? saved.players.filter((p) => typeof p === 'string').slice(0, MAX_PLAYERS) : [],
+  packs: ids(saved.packs, ['actions', 'animals', 'jobs', 'cartoons']),
+  movies: ids(saved.movies, ['hollywood', 'bollywood', 'bangla', 'animated']),
+  seconds: [60, 90, 120].includes(saved.seconds) ? saved.seconds : 60,
+  scores: saved.scores && typeof saved.scores === 'object' ? saved.scores : {},
   wheel: Array.isArray(saved.wheel) ? saved.wheel.filter((p) => typeof p === 'string') : null,
 };
 

@@ -18,6 +18,21 @@ There is no build step. Start a local server and open http://localhost:8080
 
 `npm run test:browser` plays every game at phone, tablet and laptop size, in both languages, and saves pictures to `test/shots/`.
 
+## Rooms
+
+Truth or dare, imposter, odd question out, number on your head, secret mission and find the killer can also be played with everybody on their own phone. The phones find each other through a Firebase Realtime Database, so they need the internet, not the same Wi-Fi.
+
+- `js/room/engine.js`: the rules of each room game. They run on the host's phone
+- `js/room/link.js`: everything that talks to Firebase. `js/room/config.js` holds the project's web config, and rooms are hidden while it is `null`
+- `js/room/room.js`: making and joining a room, the lobby, and a new host when the old one drops out
+- `js/room/views.js`: what each phone shows
+- `database.rules.json`: who may read and write what. Paste it into the Rules tab of the database after every change
+
+To test rooms, start the emulators in one terminal and point the browser test at a copy of the `firebase` package:
+
+    npx firebase-tools emulators:start --project demo-party --only auth,database
+    FIREBASE=node_modules/firebase ONLY=roomGames CHROME=/path/to/chrome npm run test:browser
+
 ## Where things are
 
 - `js/app.js`: the list of games, the home screen and the player list

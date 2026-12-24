@@ -1,0 +1,210 @@
+// Plays the room games with several phones at once, against the Firebase emulators (see README.md).
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { allText } from '../js/i18n.js';
+
+const NAMES = ['Rafi', 'Nila', 'Sami', 'Tania', 'Jamil'];
+const PRACTICE = `export const CONFIG = ${JSON.stringify({ apiKey: 'practice', projectId: 'demo-party', databaseURL: 'http://127.0.0.1:9000/?ns=demo-party-default-rtdb',
+  practice: { auth: 'http://127.0.0.1:9099', host: '127.0.0.1', port: 9000 } })};`;
+
+export async function roomGames({ page, shot, size, lang, newPhone }) {
+  const label = `${size} ${lang}`;
+  // Every phone has its own language, and the first one is the host's.
+  const phones = [];
+  async function phone(name, own, given) {
+    const at = given ?? await newPhone();
+    await at.context().route('**/js/room/config.js', (route) => route.fulfill({ contentType: 'text/javascript', body: PRACTICE }));
+    await at.context().route('https://www.gstatic.com/firebasejs/**', async (route) => route.fulfill({ contentType: 'text/javascript', body: await readFile(`${process.env.FIREBASE}/${route.request().url().split('/').at(-1)}`) }));
+    await at.goto('./');
+    await at.evaluate((l) => localStorage.setItem('partyindoor.v1', JSON.stringify({ lang: l })), own);
+    await at.reload();
+    const words = allText[own];
+    const one = { name, page: at, say: words, press: (key, scope = '') => at.click(`${scope} button:text-is("${words[key]}")`), sees: (text) => at.waitForSelector(`main :text("${text}")`),
+      see: (key) => at.waitForSelector(`main :text("${words[key]}")`), tap: (who, scope = 'main') => at.click(`${scope} .who-list button:has-text("${who}")`) };
+    phones.push(one);
+    return one;
+  }
+  const host = await phone(NAMES[0], lang, page);
+  await shot('room-home');
+
+  // Make a room from the imposter page, so that game is already chosen.
+  await page.goto('./#imposter');
+  await host.press('ownPhones');
+  await shot('room-make');
+  await page.fill('#my-name', NAMES[0]);
+  await host.press('makeRoom', 'main');
+  const code = (await page.textContent('.code')).trim();
+  assert.match(code, /^[A-Z0-9]{4}$/);
+  await page.waitForSelector(`h1:text("${host.say.gameRoom.replace('{game}', host.say.imposter)}")`);
+  assert.ok(await page.isDisabled('.go'), 'one player is too few');
+
+  for (const [i, name] of NAMES.slice(1).entries()) {
+    const one = await phone(name, i % 2 ? 'bn' : 'en');
+    if (i === 0) {
+      await one.press('joinRoom');
+      await one.page.fill('#my-name', name);
+      await one.page.fill('#code', '0000');
+      await one.press('joinRoom', 'main');
+      await one.see('noRoom');
+      await one.page.fill('#code', code.toLowerCase());
+      await one.page.fill('#my-name', NAMES[0].toLowerCase());
+      await one.press('joinRoom', 'main');
+      await one.see('same');
+      if (size === 'phone') await one.page.screenshot({ path: `test/shots/${size}-${lang}-room-join.png` });
+    } else await one.page.goto(`./#room/${code}`);
+    await one.page.fill('#my-name', name);
+    await one.press('joinRoom', 'main');
+    await one.page.waitForSelector('.people');
+  }
+  await page.waitForSelector('.people li:nth-child(5)');
+  await shot('room-lobby');
+
+  const by = (name) => phones.find((p) => p.name === name);
+  const each = (work, who = phones) => Promise.all(who.map(work));
+  const cards = () => each(async (one) => {
+    await one.press('showCard');
+    const text = await one.page.textContent('.mine .big');
+    return text;
+  });
+
+  // Imposter: one card differs, and everybody votes on their own phone.
+  await page.click(`.ways button:text-is("${host.say.noWordWay}")`);
+  await host.press('startGame');
+  const seen = await cards();
+  const odd = phones.find((p, i) => seen[i] === p.say.theImposter);
+  assert.equal(seen.filter((text, i) => text === phones[i].say.theImposter).length, 1, `${label}: ${seen}`);
+  await shot('room-imposter-talk');
+
+  // Nobody can read another player's secret, not even by asking the database directly.
+  const spy = await by('Nila').page.evaluate(async (room) => {
+    const lib = await import('https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js');
+    const apps = await import('https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js');
+    const db = lib.getDatabase(apps.getApp());
+    const members = (await lib.get(lib.ref(db, `rooms/${room}/members`))).val();
+    const id = (name) => Object.keys(members).find((k) => members[k].name === name);
+    const attempt = async (work) => { try { await work(); return 'allowed'; } catch { return 'denied'; } };
+    const at = (path) => lib.ref(db, `rooms/${room}/${path}`);
+    return [await attempt(() => lib.get(at(`secret/${id('Rafi')}`))), await attempt(() => lib.get(at('private'))), await attempt(() => lib.get(at('moves'))),
+      await attempt(() => lib.set(at('host'), id('Nila'))), await attempt(() => lib.set(at('state'), '{}')), await attempt(() => lib.set(at(`members/${id('Sami')}/name`), 'x')),
+      await attempt(() => lib.set(at('seats/1'), null).then(() => lib.set(at('seats/0'), id('Nila')))), await attempt(() => lib.push(at('moves'), { from: id('Sami'), move: '{}' })), await attempt(() => lib.get(at(`secret/${id('Nila')}`)))];
+  }, code);
+  assert.deepEqual(spy, [...Array(8).fill('denied'), 'allowed'], label);
+
+  await host.press('voteNow');
+  await host.see('whoIsImposter');
+  await shot('room-imposter-vote');
+  const other = phones.find((p) => p !== odd);
+  await each((one) => one.tap(one === odd ? other.name : odd.name));
+  await each((one) => one.page.waitForSelector(`.turn :text("${odd.name}")`));
+  await each((one) => one.see('oddCaught'));
+  await shot('room-imposter-result');
+
+  // Odd question: typing survives other people's answers. A reload brings the same player back.
+  await host.press('otherGame');
+  await page.click(`.chips button:text-is("${host.say.question}")`);
+  await host.press('startGame');
+  await each((one) => one.page.waitForSelector('#answer'));
+  await page.fill('#answer', 'half typed');
+  await by('Nila').page.fill('#answer', 'Rice');
+  await by('Nila').press('sendAnswer');
+  await by('Nila').see('answerSent');
+  await by('Nila').page.reload();
+  await by('Nila').see('answerSent');
+  assert.equal(await page.inputValue('#answer'), 'half typed');
+  await shot('room-question');
+  await each(async (one) => { await one.page.fill('#answer', `${one.name} says`); await one.press('sendAnswer'); }, phones.filter((p) => p.name !== 'Nila'));
+  await each((one) => one.sees('Rice'));
+  await shot('room-question-talk');
+
+  // Number on your head.
+  await host.press('otherGame');
+  await host.press('endRoundAll', '.sheet');
+  await page.click(`.chips button:text-is("${host.say.number}")`);
+  await host.press('startGame');
+  await each((one) => one.page.waitForSelector('.numbers li:nth-child(4)'));
+  await shot('room-number');
+  await each((one) => one.press('thatsIt'), phones.slice(0, 4));
+  await host.sees('Jamil');
+  await host.press('goOn');
+  await each((one) => one.see('allNumbers'));
+  await shot('room-number-result');
+
+  // Missions go on while the room plays truth or dare.
+  await host.press('otherGame');
+  await page.click(`.chips button:text-is("${host.say.mission}")`);
+  await host.press('startGame');
+  await cards();
+  await shot('room-mission');
+  await by('Sami').press('didMission');
+  await page.click(`.tabs button:text-is("${host.say.room}")`);
+  await page.click(`.chips button:text-is("${host.say.truth}")`);
+  await host.press('startGame');
+  await page.waitForSelector('.pick');
+  await shot('room-truth');
+  await page.click('.pick:last-child');
+  await by('Nila').page.waitForSelector('.card .big');
+  await shot('room-truth-card');
+  await host.press('did');
+  await by('Nila').page.waitForSelector('.pick');
+  await by('Sami').page.click(`.tabs button:text-is("${by('Sami').say.mission}")`);
+  await by('Sami').see('newMission');
+
+  // The host's phone goes away in the middle of a turn. Another one carries on with the same round.
+  await page.context().setOffline(true);
+  await page.evaluate(() => { location.href = 'about:blank'; }).catch(() => {});
+  await by('Nila').press('T');
+  await by('Nila').page.waitForSelector('.card .big', { timeout: 20000 });
+  await by('Nila').press('did');
+  await by('Sami').page.click(`.tabs button:text-is("${by('Sami').say.truth}")`);
+  await by('Sami').page.waitForSelector('.pick');
+  // The old host comes back as a normal player.
+  await page.context().setOffline(false);
+  await page.goto(`./#room/${code}`);
+  await page.waitForSelector('.turn');
+  assert.equal(await page.locator(`button:text-is("${host.say.otherGame}")`).count(), 0, 'Nila is the host now');
+  await by('Nila').press('otherGame');
+  await by('Nila').press('endRoundAll', '.sheet');
+  const now = by('Nila');
+
+  // Mafia, played through until a side wins.
+  await now.page.click(`.chips button:text-is("${now.say.killer}")`);
+  await now.page.click(`.ways button:text-is("${now.say.mafiaWay}")`);
+  await now.press('startGame');
+  await each((one) => one.page.waitForSelector('.who-list'));
+  await shot('room-mafia-night');
+  for (let turn = 0; turn < 12; turn++) {
+    if (await now.page.locator('.reveal, .crowd').count()) break;
+    await each(async (one) => {
+      const choice = one.page.locator('main .who-list button').last();
+      if (await choice.count()) await choice.click({ timeout: 3000 }).catch(() => {});
+    });
+    await now.page.waitForTimeout(500);
+    if (turn === 0) await shot('room-mafia-day');
+  }
+  await now.page.waitForSelector('.crowd');
+  await shot('room-mafia-over');
+
+  // Wink murder: the killer is accused by name.
+  await now.press('otherGame');
+  await now.page.click(`.ways button:text-is("${now.say.winkWay}")`);
+  await now.press('startGame');
+  const roles = await cards();
+  const killer = phones.find((p, i) => roles[i] === p.say.killerRole);
+  const hunter = phones.find((p) => p !== killer);
+  await hunter.press('accuse');
+  await hunter.tap(killer.name, '.sheet');
+  await each((one) => one.page.waitForSelector('.crowd'));
+
+  // Leaving takes you off the list. The last one out closes the room.
+  await now.press('otherGame');
+  for (const [i, one] of [...phones].reverse().entries()) {
+    await one.press('leaveRoom', 'main');
+    if (i < 4) await one.press('leaveRoom', '.sheet');
+    await one.page.waitForSelector('.deck');
+  }
+  await host.press('joinRoom');
+  await page.fill('#my-name', 'Rafi');
+  await page.fill('#code', code);
+  await host.press('joinRoom', 'main');
+  await host.see('noRoom');
+}

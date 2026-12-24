@@ -13,6 +13,7 @@ import { mission } from './games/mission.js';
 import { killer } from './games/killer.js';
 import { playerEmoji } from './emoji.js';
 import { openScores } from './scores.js';
+import { ROOM_GAMES, entryPage, homeBar, phonePicker, roomPage, roomsWork } from './room/room.js';
 
 // To add a game: write js/games/<name>.js, add its texts to i18n.js, and list it here.
 // `scores` shows the trophy button; points are added inside each game.
@@ -43,11 +44,11 @@ function langButton() {
   return el('button', { class: 'btn small', type: 'button', lang: next, onclick: () => { store.lang = next; save(); render(); } }, t('other'));
 }
 const addPlayers = () => { returnTo = location.hash.slice(1); go('players'); };
-function bar(title, scoreKey) {
+function bar(title, showScores) {
   return el('header', { class: 'bar' },
     el('button', { class: 'back', type: 'button', 'aria-label': t('back'), onclick: () => go('games') }, icon('back', 28)),
     el('h1', { tabindex: -1 }, title),
-    scoreKey && el('button', { class: 'btn small trophy', type: 'button', 'aria-label': t('scores'), onclick: () => openScores(scoreKey, { addPlayers, rerender: render }) }, icon('scores', 24)), langButton());
+    showScores && el('button', { class: 'btn small trophy', type: 'button', 'aria-label': t('scores'), onclick: showScores }, icon('scores', 24)), langButton());
 }
 function needPlayers(least = 2) {
   return el('main', { class: 'wrap' }, el('div', { class: 'card' }, el('p', { class: 'big' }, t('needPlayers', { n: num(least) })),
@@ -61,7 +62,7 @@ function home() {
     el('ul', { class: 'deck' }, GAMES.map((game) => el('li', {},
       el('button', { class: `game c-${game.color}`, type: 'button', onclick: () => go(game.id) },
         el('span', {}, el('span', { class: 'name big' }, t(game.key)), el('span', { class: 'how' }, t(`${game.key}How`))), icon(game.key))))),
-    el('p', { class: 'soon' }, t('soon')));
+    el('p', { class: 'soon' }, t('soon')), roomsWork && homeBar());
 }
 
 function players() {
@@ -86,12 +87,16 @@ function render() {
   leave.forEach((fn) => fn());
   leave = [];
   document.documentElement.lang = store.lang;
-  const id = location.hash.slice(1);
+  const [id, code] = location.hash.slice(1).split('/');
+  const onLeave = (fn) => leave.push(fn);
   const game = GAMES.find((g) => g.id === id);
   if (game) {
-    const parts = game.screen({ onLeave: (fn) => leave.push(fn), needPlayers, addPlayers, rerender: render });
-    root.replaceChildren(el('div', { class: game.fill ? `fill c-${game.color}` : '' }, bar(t(game.key), game.scores && game.key), ...parts.filter(Boolean)));
-  } else root.replaceChildren(id === 'players' ? players() : home());
+    const parts = game.screen({ onLeave, needPlayers, addPlayers, rerender: render });
+    const scores = game.scores && (() => openScores(game.key, { addPlayers, rerender: render }));
+    root.replaceChildren(el('div', { class: game.fill ? `fill c-${game.color}` : '' }, bar(t(game.key), scores), ...[roomsWork && ROOM_GAMES.includes(game.key) && phonePicker(game.key), ...parts].filter(Boolean)));
+  } else if (roomsWork && id === 'room' && code) root.replaceChildren(roomPage(bar, code.toUpperCase(), onLeave));
+  else if (roomsWork && (id === 'make' || id === 'join')) root.replaceChildren(entryPage(bar, id === 'make'));
+  else root.replaceChildren(id === 'players' ? players() : home());
 }
 
 addEventListener('hashchange', () => {

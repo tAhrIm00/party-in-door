@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { wordGames } from './words.mjs';
 import { secretGames } from './secret.mjs';
+import { roomGames } from './rooms.mjs';
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 const root = new URL('..', import.meta.url).pathname;
@@ -24,25 +25,36 @@ await mkdir(shots, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const SIZES = { phone: [360, 740, true], tablet: [800, 1280, true], laptop: [1366, 700, false] };
 
+// Firebase listens for a page event that Chrome has retired, and the room test cuts one phone's internet on purpose.
+const EXPECTED = /unload is not allowed|ERR_INTERNET_DISCONNECTED/;
+
 // Opens a fresh page at one size, plays `flow` on it, and fails on any page error.
 async function run(flow, size, lang) {
   const [width, height, touch] = SIZES[size];
-  const context = await browser.newContext({ baseURL: base, viewport: { width, height }, hasTouch: touch, isMobile: touch });
-  // The emulated screen reports a single touch point; real phones report 5 or more.
-  if (touch) await context.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 }));
-  const page = await context.newPage();
   const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.location().url) && errors.push(m.text()));
+  const contexts = [];
+  // A fresh phone, tablet or laptop with nothing saved on it.
+  const newPhone = async () => {
+    const context = await browser.newContext({ baseURL: base, viewport: { width, height }, hasTouch: touch, isMobile: touch });
+    contexts.push(context);
+    // The emulated screen reports a single touch point; real phones report 5 or more.
+    if (touch) await context.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 }));
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.location().url) && !EXPECTED.test(m.text()) && errors.push(m.text()));
+    return page;
+  };
+  const page = await newPhone();
+  const context = page.context();
   const shot = async (name) => {
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(wide <= 0, `${size} ${lang} ${name} is ${wide}px too wide`);
     await page.screenshot({ path: join(shots, `${size}-${lang}-${name}.png`) });
   };
-  await flow({ context, page, shot, size, lang, width, height, touch });
+  await flow({ context, page, newPhone, shot, size, lang, width, height, touch });
   assert.deepEqual(errors, [], `${size} ${lang}`);
   console.log(`ok ${flow.name} ${size} ${lang}`);
-  await context.close();
+  await Promise.all(contexts.map((one) => one.close()));
 }
 
 async function firstGames({ context, page, shot, size, lang, width, height, touch }) {
@@ -184,7 +196,7 @@ async function firstGames({ context, page, shot, size, lang, width, height, touc
 }
 
 // ONLY=secretGames runs just that part.
-const jobs = Object.keys(SIZES).flatMap((size) => ['en', 'bn'].flatMap((lang) => [firstGames, wordGames, secretGames].filter((flow) => !process.env.ONLY || flow.name === process.env.ONLY).map((flow) => run(flow, size, lang))));
+const jobs = Object.keys(SIZES).filter((size) => !process.env.SIZE || size === process.env.SIZE).flatMap((size) => ['en', 'bn'].flatMap((lang) => [firstGames, wordGames, secretGames, ...(process.env.FIREBASE ? [roomGames] : [])].filter((flow) => !process.env.ONLY || flow.name === process.env.ONLY).map((flow) => run(flow, size, lang))));
 await Promise.all(jobs);
 await browser.close();
 server.close();

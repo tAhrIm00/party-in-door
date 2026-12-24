@@ -1,0 +1,285 @@
+// Rooms: everybody plays on their own phone. The host's phone runs the rules in engine.js and link.js carries the
+// moves and the results. If the host goes away, another phone takes over with the same saved room.
+import { el } from '../dom.js';
+import { t, num } from '../i18n.js';
+import { store, save, cleanName, MAX_NAME } from '../store.js';
+import { playerEmoji } from '../emoji.js';
+import { openDialog, toast } from '../dialog.js';
+import { openBoard, scoreRows } from '../scores.js';
+import { chosenWay, wayPicker } from '../ways.js';
+import { packPicker } from '../packs.js';
+import { WORDS } from '../content/words.js';
+import { RULES, act, begin, newRoom, publicState, secretState } from './engine.js';
+import { becomeHost, createRoom, followRoom, isInRoom, joinRoom, leaveRoom, loadRoom, removeMember, roomsWork, saveRoom, sendMove } from './link.js';
+import { VIEWS } from './views.js';
+
+export { roomsWork };
+export const ROOM_GAMES = Object.keys(RULES);
+const WAYS = { imposter: [{ id: 'otherWord' }, { id: 'noWord' }], killer: [{ id: 'wink' }, { id: 'mafia' }] };
+const least = ({ game, way }) => (way === 'mafia' ? 5 : RULES[game].least);
+// How long the host may be gone before another phone takes over.
+const PATIENCE = 8000;
+
+const button = (text, onclick, style = '') => el('button', { class: `btn ${style}`, type: 'button', onclick }, text);
+const go = (hash) => { location.hash = hash; };
+
+// The room this phone is in: { code, view, room, seen, tab, rounds, stop }. It stays connected on every page of the app.
+let live;
+// Redraws the room page. Does nothing while another page is open.
+let draw = () => {};
+// The game somebody chose before making a room.
+let wanted;
+
+const seated = (members) => Object.entries(members).map(([id, m]) => ({ id, ...m })).sort((a, b) => a.seat - b.seat);
+const amHost = (mine) => mine.view.host === mine.view.me;
+
+function open(code) {
+  if (live?.code === code) return;
+  close();
+  const mine = live = { code, seen: new Set(), tab: 'main', rounds: {} };
+  store.room = code;
+  save();
+  const moves = (list) => {
+    const fresh = list.filter(({ key }) => !mine.seen.has(key));
+    fresh.forEach(({ key }) => mine.seen.add(key));
+    if (fresh.length) change(mine, (room) => fresh.forEach(({ from, move }) => act(room, from, readMove(move), mine.view.host)), fresh.map(({ key }) => key));
+  };
+  const changed = (view) => {
+    if (live !== mine) return;
+    mine.view = view;
+    if (!view.host || !view.members[view.me]) { forget(); toast(t('roomClosed')); draw(); return; }
+    if (!amHost(mine)) mine.room = undefined;
+    chooseWanted(mine);
+    watchHost(mine);
+    draw();
+  };
+  followRoom(code, changed, moves).then((stop) => { if (live === mine) mine.stop = stop; else stop(); }, () => { if (live === mine) { close(); draw(); } });
+  stayAwake();
+}
+function chooseWanted(mine) {
+  if (!wanted || !mine.view) return;
+  if (amHost(mine)) choose(mine, wanted);
+  wanted = undefined;
+}
+function close() {
+  live?.stop?.();
+  clearTimeout(live?.timer);
+  live = undefined;
+}
+function forget() {
+  close();
+  store.room = '';
+  save();
+}
+function readMove(text) {
+  try { return JSON.parse(text) ?? {}; } catch { return {}; }
+}
+
+// A sleeping phone drops out of the room, so the screen stays on while this page can be seen.
+async function stayAwake() {
+  if (live && document.visibilityState === 'visible') await navigator.wakeLock?.request('screen').catch(() => {});
+}
+document.addEventListener('visibilitychange', stayAwake);
+
+function watchHost(mine) {
+  const { members, host, me, online } = mine.view;
+  if (members[host]?.online) { clearTimeout(mine.timer); mine.timer = undefined; return; }
+  mine.timer ??= setTimeout(() => {
+    mine.timer = undefined;
+    const now = mine.view;
+    if (now.online && !now.members[now.host]?.online && seated(now.members).find((p) => p.online)?.id === me) becomeHost(mine.code, me).catch(() => {});
+  }, members[host] && online ? PATIENCE : 0);
+}
+
+// Host only. Changes the room, then sends everybody what they may see.
+async function change(mine, work, used) {
+  mine.room ??= loadRoom(mine.code).then((room) => room ?? newRoom());
+  try {
+    const room = await mine.room;
+    if (live !== mine || !amHost(mine)) return;
+    work(room);
+    await saveRoom(mine.code, room, publicState(room), Object.fromEntries(Object.keys(mine.view.members).map((id) => [id, secretState(room, id)])), used);
+  } catch {
+    // Another phone became the host, so what this one remembers is out of date.
+    mine.room = undefined;
+  }
+}
+const choose = (mine, game) => change(mine, (room) => { room.pick = { game, way: WAYS[game] && chosenWay(game, WAYS[game]).id }; });
+const start = (mine, pick) => change(mine, (room) => {
+  begin(room, pick.game, seated(mine.view.members).filter((p) => p.online).map(({ id, name, seat }) => ({ id, name, seat })), { way: pick.way });
+});
+
+async function leave(mine) {
+  const { me, members, host } = mine.view;
+  forget();
+  go('games');
+  await leaveRoom(mine.code, me, { members, host }).catch(() => {});
+}
+
+function confirm(text, yes, done) {
+  const dialog = openDialog('sheet', el('p', { class: 'big' }, text), el('div', { class: 'row' },
+    button(yes, () => { dialog.close(); done(); }, 'solid'), button(t('keepPlaying'), () => dialog.close())));
+}
+async function share(code) {
+  const url = `${location.origin}${location.pathname}#room/${code}`;
+  try {
+    if (navigator.share) await navigator.share({ title: 'PartyInDoor', text: t('shareText', { code }), url });
+    else { await navigator.clipboard.writeText(url); toast(t('linkCopied')); }
+  } catch (error) {
+    // Closing the share menu is not a failure.
+    if (error.name !== 'AbortError') toast(url);
+  }
+}
+
+// The bar at the bottom of the home page.
+export function homeBar() {
+  return el('nav', { class: 'home-bar' }, store.room
+    ? button(t('backToRoom', { code: store.room }), () => go(`room/${store.room}`), 'white')
+    : [button(t('makeRoom'), () => { wanted = undefined; go('make'); }, 'white'), button(t('joinRoom'), () => go('join'))]);
+}
+// On the page of a game that also works in a room: one phone, or everybody on their own.
+export function phonePicker(game) {
+  return el('div', { class: 'tabs', role: 'group', 'aria-label': t('ways') }, el('button', { class: 'btn small', type: 'button', 'aria-pressed': 'true' }, t('onePhone')),
+    el('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false', onclick: () => { wanted = game; go(store.room ? `room/${store.room}` : 'make'); } }, t('ownPhones')));
+}
+
+// Asks for a name, and for the code unless this phone makes the room.
+export function entryPage(bar, making, code = '') {
+  const name = el('input', { id: 'my-name', maxlength: MAX_NAME, autocomplete: 'off', value: store.me, enterkeyhint: 'done' });
+  const letters = el('input', { id: 'code', class: 'big', maxlength: 4, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: code, enterkeyhint: 'done' });
+  const note = el('p', { class: 'note', role: 'status' });
+  const send = el('button', { class: 'btn solid go', type: 'submit' }, t(making ? 'makeRoom' : 'joinRoom'));
+  const submit = async (event) => {
+    event.preventDefault();
+    const me = cleanName(name.value);
+    const typed = letters.value.trim().toUpperCase();
+    if (!me) { note.textContent = t('empty'); name.focus(); return; }
+    if (!making && typed.length !== 4) { note.textContent = t('codeShort'); letters.focus(); return; }
+    store.me = me;
+    save();
+    send.disabled = true;
+    note.textContent = t('connecting');
+    try {
+      const made = making ? await createRoom(me) : typed;
+      const outcome = making ? 'in' : await joinRoom(typed, me);
+      if (outcome === 'in') {
+        open(made);
+        if (location.hash === `#room/${made}`) draw(); else go(`room/${made}`);
+        return;
+      }
+      note.textContent = t(outcome);
+    } catch { note.textContent = t('noConnection'); }
+    send.disabled = false;
+  };
+  return el('div', {}, bar(t(making ? 'makeRoom' : 'joinRoom')), el('main', { class: 'wrap' }, el('form', { class: 'entry', onsubmit: submit },
+    el('label', { for: 'my-name' }, t('yourName')), name, !making && [el('label', { for: 'code' }, t('roomCode')), letters], note, send),
+  making && el('p', { class: 'lead gap' }, t('makeHow'))));
+}
+
+export function roomPage(bar, code, onLeave) {
+  const page = el('div', { class: 'room' });
+  // What is on the screen now. Drawing it again would lose what somebody is typing.
+  let shown;
+  let entry;
+  const put = (key, parts) => {
+    if (key === shown) return;
+    const moved = shown?.slice(0, 40) !== key.slice(0, 40);
+    shown = key;
+    page.replaceChildren(...parts().filter(Boolean));
+    if (moved) scrollTo(0, 0);
+  };
+  const status = el('div', { class: 'status' });
+
+  draw = () => {
+    if (live?.code !== code) { if (entry) put('entry', () => [entryPage(bar, false, code)]); return; }
+    entry = true;
+    if (!live.view) { put('wait', () => [bar(t('room')), el('main', { class: 'wrap' }, el('p', { class: 'lead' }, t('connecting')))]); return; }
+    const mine = live;
+    const { view } = mine;
+    const slots = view.state?.slots ?? {};
+    // A round that just started comes to the front.
+    for (const name of ['mission', 'main']) {
+      if (slots[name] && slots[name].round !== mine.rounds[name]) mine.tab = name;
+      mine.rounds[name] = slots[name]?.round;
+    }
+    const tab = slots.mission && mine.tab === 'mission' ? 'mission' : 'main';
+    const tabs = slots.mission && el('div', { class: 'tabs', role: 'group' }, ['main', 'mission'].map((name) => el('button', {
+      class: 'btn small', type: 'button', 'aria-pressed': String(name === tab), onclick: () => { mine.tab = name; draw(); },
+    }, t(name === 'mission' ? 'mission' : slots.main?.game ?? 'room'))));
+    if (slots[tab]) game(mine, tab, slots[tab], tabs); else lobby(mine, tabs);
+    page.classList.toggle('offline', !view.online);
+    page.dataset.note = t('noConnection');
+  };
+
+  function lobby(mine, tabs) {
+    const { members, host, me, state } = mine.view;
+    const isHost = amHost(mine);
+    const everyone = seated(members);
+    const pick = state?.pick;
+    const here = everyone.filter((p) => p.online).length;
+    put('lobby'.padEnd(40) + JSON.stringify([store.lang, everyone, host, pick, Boolean(tabs)]), () => [
+      el('div', { class: 'c-blue room-top' }, bar(pick ? t('gameRoom', { game: t(pick.game) }) : t('room')), el('p', { class: 'lead' }, t('codeHow')), el('p', { class: 'big code' }, code),
+        button(t('shareLink'), () => share(code), 'small')),
+      tabs && el('div', { class: 'gap' }, tabs),
+      el('main', { class: 'wrap' }, el('h2', { class: 'big in' }, t(here === 1 ? 'onlyYouIn' : 'playersIn', { n: num(here) })),
+        el('ul', { class: `people${everyone.length > 6 ? ' many' : ''}` }, everyone.map((p) => el('li', { class: p.online ? '' : 'away' }, playerEmoji(p.seat), el('span', { class: 'big' }, p.name),
+          !p.online && el('small', {}, t('away')), !p.online && isHost && button(t('remove'), () => removeMember(code, p.id, p.seat).catch(() => {}), 'small')))),
+        ...(isHost ? hostChoices(mine, pick, here) : [el('p', { class: 'lead center' }, `${t('isHost', { name: members[host]?.name ?? '…' })} ${pick ? t(`${pick.game}How`) : t('hostChooses')}`)]),
+        el('div', { class: 'row gap' }, button(t('leaveRoom'), () => (here > 1 ? confirm(t('leaveSure'), t('leaveRoom'), () => leave(mine)) : leave(mine))))),
+    ]);
+  }
+  function hostChoices(mine, pick, here) {
+    const few = pick && here < least(pick);
+    return [el('h2', {}, t('chooseGame')),
+      el('div', { class: 'chips', role: 'group', 'aria-label': t('chooseGame') }, ROOM_GAMES.map((name) => el('button', { class: 'btn small', type: 'button', 'aria-pressed': String(name === pick?.game), onclick: () => choose(mine, name) }, t(name)))),
+      pick && el('p', { class: 'lead gap' }, t(`${pick.game}How`)),
+      pick && WAYS[pick.game] && wayPicker(pick.game, WAYS[pick.game], () => choose(mine, pick.game)),
+      pick?.game === 'imposter' && el('details', {}, el('summary', {}, t('packs')), packPicker(WORDS, 'packs')),
+      el('div', { class: 'sticky' }, few && el('p', { class: 'note' }, t('roomNeeds', { n: num(least(pick)) })),
+        el('button', { class: 'btn solid go', type: 'button', disabled: !pick || few, onclick: () => start(mine, pick) }, t('startGame')))];
+  }
+
+  function game(mine, name, slot, tabs) {
+    const { members, me, host, state, secret } = mine.view;
+    const { waiting, ...rest } = slot;
+    const own = secret?.[name];
+    const playing = slot.people.some((p) => p.id === me);
+    // The secret card travels separately. Wait until it belongs to this round.
+    if (playing && own?.round !== slot.round) return;
+    const isHost = amHost(mine);
+    const waitsForMe = waiting.includes(me);
+    const over = ['result', 'over'].includes(slot.phase);
+    const points = state.scores[slot.game] ?? {};
+    const rows = () => seated(members).map((p) => ({ name: p.name, i: p.seat, points: points[p.id] ?? 0 })).sort((a, b) => b.points - a.points);
+    const who = (id) => slot.people.find((p) => p.id === id);
+    const send = (move) => sendMove(code, me, { ...move, slot: name, round: slot.round }).catch(() => toast(t('noConnection')));
+    const board = () => openBoard(rows(), isHost && (() => change(mine, (room) => { delete room.scores[slot.game]; })));
+    const finish = () => change(mine, (room) => { delete room.slots[name]; });
+    const next = isHost
+      ? [over && el('div', { class: 'sticky' }, button(t('playAgain'), () => start(mine, { game: slot.game, way: slot.way }), 'solid go')),
+        el('div', { class: 'row gap' }, button(t('otherGame'), () => (over ? finish() : confirm(t('endSure'), t('endRoundAll'), finish))))]
+      : [over && el('p', { class: 'note' }, t('hostNext', { name: members[host]?.name ?? '…' }))];
+    // An open mission has its own end button, and its result is closed here.
+    const controls = name === 'mission' && !over ? [] : next;
+    put(`${name}${slot.round}${slot.phase} `.padEnd(40) + JSON.stringify([store.lang, rest, own, waitsForMe, isHost, points, Boolean(tabs) && Object.keys(state.slots)]), () => [
+      bar(t(slot.game), board), tabs,
+      el('main', { class: 'wrap' }, ...(playing ? VIEWS[slot.game]({ game: slot, secret: own, me, people: slot.people, who, isHost, waiting: waitsForMe, send, scores: () => scoreRows(rows()) }).filter(Boolean)
+        : [el('p', { class: 'lead strong' }, t('nextRound'))]), status, ...controls.filter(Boolean)),
+    ]);
+    const others = waiting.filter((id) => id !== me).map((id) => `${who(id).name}${members[id]?.online ? '' : ` (${t('away')})`}`);
+    status.replaceChildren(...(others.length && !waitsForMe ? [el('p', { class: 'note', role: 'status' }, t('waitingFor', { names: others.join(', ') })),
+      isHost && el('div', { class: 'row' }, button(t('goOn'), () => send({ kind: 'goOn' })))].filter(Boolean) : []));
+  }
+
+  onLeave(() => { draw = () => {}; });
+  if (live?.code !== code) {
+    put('wait', () => [bar(t('room')), el('main', { class: 'wrap' }, el('p', { class: 'lead' }, t('connecting')))]);
+    isInRoom(code).catch(() => false).then((inside) => {
+      if (!page.isConnected) return;
+      if (inside) open(code);
+      else { if (store.room === code) forget(); entry = true; }
+      draw();
+    });
+  } else { chooseWanted(live); draw(); }
+  return page;
+}

@@ -14,6 +14,8 @@ const saved = load();
 export const store = {
   lang: saved.lang === 'bn' ? 'bn' : 'en',
   players: Array.isArray(saved.players) ? saved.players.filter((p) => typeof p === 'string').slice(0, MAX_PLAYERS) : [],
+  me: typeof saved.me === 'string' ? saved.me : '',
+  room: typeof saved.room === 'string' ? saved.room : '',
   packs: ids(saved.packs, ['actions', 'animals', 'jobs', 'cartoons']),
   movies: ids(saved.movies, ['hollywood', 'bollywood', 'bangla', 'animated']),
   seconds: [60, 90, 120].includes(saved.seconds) ? saved.seconds : 60,
@@ -27,9 +29,11 @@ export function save() {
   try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* see load() */ }
 }
 
+export const cleanName = (raw) => raw.trim().replace(/\s+/g, ' ').slice(0, MAX_NAME);
+
 // Returns 'added', or the reason the name was not added.
 export function addPlayer(raw) {
-  const name = raw.trim().replace(/\s+/g, ' ').slice(0, MAX_NAME);
+  const name = cleanName(raw);
   if (!name) return 'empty';
   if (store.players.length >= MAX_PLAYERS) return 'full';
   if (store.players.some((p) => p.toLowerCase() === name.toLowerCase())) return 'same';

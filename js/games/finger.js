@@ -3,10 +3,11 @@ import { t, num } from '../i18n.js';
 import { store } from '../store.js';
 import { randomInt, createDeck } from '../random.js';
 import { DARES } from '../content/prompts.js';
+import { playerEmoji } from '../emoji.js';
 
-const COLORS = ['orange', 'blue', 'yellow', 'pink', 'green', 'violet', 'white', 'brown', 'mint', 'navy'];
 const HOLD_SECONDS = 3;
-const REVEAL_MS = 1100;
+const REVEAL_MS = 1400;
+const MAX_FINGERS = 10;
 const deal = createDeck(DARES);
 let byName = !(navigator.maxTouchPoints > 1);
 
@@ -14,29 +15,39 @@ export function finger({ onLeave, needPlayers, rerender }) {
   return byName ? names({ onLeave, needPlayers, rerender }) : fingers({ onLeave, rerender });
 }
 
-// Fills the stage with the winner's colour and keeps the enlarged circle fully on screen.
-function crown(stage, node, color) {
-  const edge = 100;
-  const keepIn = (value, size) => `${Math.min(Math.max(value, edge), size - edge)}px`;
-  node.style.left = keepIn(node.offsetLeft + node.offsetWidth / 2, stage.clientWidth);
-  node.style.top = keepIn(node.offsetTop + node.offsetHeight / 2, stage.clientHeight);
-  stage.classList.add(`c-${color}`);
-  // On white, the white winner circle would vanish.
-  if (color === 'white') node.style.boxShadow = 'inset 0 0 0 8px var(--navy)';
-}
-
 function modeSwitch(rerender) {
   return el('div', { class: 'foot' }, el('button', { class: 'btn small', type: 'button', onclick: () => { byName = !byName; rerender(); } }, t(byName ? 'useFingers' : 'useNames')));
 }
 
-// low: the card sits at the bottom, away from a finger in the top half.
-function dareCard(title, low, again) {
-  const prompt = el('p', { class: 'big' }, deal()[store.lang]);
-  return el('div', { class: `card ${low ? 'low' : 'high'}`, role: 'status' },
-    el('p', { class: 'kind' }, title), prompt,
-    el('div', { class: 'row' },
-      el('button', { class: 'btn solid', type: 'button', onclick: again }, t('did')),
-      el('button', { class: 'btn', type: 'button', onclick: () => { prompt.textContent = deal()[store.lang]; } }, t('newDare'))));
+const newDisc = (i) => ({ i, node: el('div', { class: 'disc' }, playerEmoji(i)) });
+const setEmoji = (disc, name) => disc.node.replaceChildren(playerEmoji(disc.i, name));
+
+// The chosen emoji grows where it is, so everyone sees whose it is. Then it moves to the
+// middle, the others gather at the edges to laugh, and the dare appears below.
+function reveal({ stage, discs, winner, title, again, onLeave }) {
+  const others = discs.filter((d) => d !== winner);
+  others.forEach((d) => { setEmoji(d, 'tears'); d.node.classList.remove('wait'); });
+  setEmoji(winner, 'shock');
+  winner.node.classList.remove('wait');
+  winner.node.classList.add('win');
+  const timer = setTimeout(() => {
+    stage.classList.add('done');
+    winner.node.removeAttribute('style');
+    winner.node.classList.add('center');
+    const rows = Math.ceil(others.length / 2);
+    others.forEach((d, i) => {
+      const row = rows > 1 ? Math.floor(i / 2) / (rows - 1) : 0;
+      d.node.style.cssText = `left:${i % 2 ? 90 : 10}%;top:${10 + row * 36}%`;
+      d.node.classList.add('watch');
+    });
+    const prompt = el('p', { class: 'dare' }, deal()[store.lang]);
+    stage.append(el('div', { class: 'verdict', role: 'status' },
+      el('p', { class: 'big' }, title), prompt,
+      el('div', { class: 'row' },
+        el('button', { class: 'btn solid', type: 'button', onclick: again }, t('did')),
+        el('button', { class: 'btn white', type: 'button', onclick: () => { prompt.textContent = deal()[store.lang]; } }, t('newDare')))));
+  }, REVEAL_MS);
+  onLeave(() => clearTimeout(timer));
 }
 
 function fingers({ onLeave, rerender }) {
@@ -68,30 +79,21 @@ function fingers({ onLeave, rerender }) {
     hint.remove();
     foot.remove();
     const all = [...discs.values()];
-    const winner = all[randomInt(all.length)];
-    for (const disc of all) {
-      disc.node.classList.remove('wait');
-      disc.node.classList.add(disc === winner ? 'win' : 'out');
-    }
-    winner.node.textContent = t('you');
-    winner.node.classList.add('big');
-    crown(stage, winner.node, winner.color);
-    const inTopHalf = winner.y < stage.clientHeight / 2;
-    timer = setTimeout(() => stage.append(dareCard(t('dareFor'), inTopHalf, rerender)), REVEAL_MS);
+    reveal({ stage, discs: all, winner: all[randomInt(all.length)], title: t('itsYou'), again: rerender, onLeave });
   }
   function place(disc, event) {
     const box = stage.getBoundingClientRect();
-    disc.y = event.clientY - box.top;
     disc.node.style.left = `${event.clientX - box.left}px`;
-    disc.node.style.top = `${disc.y}px`;
+    disc.node.style.top = `${event.clientY - box.top}px`;
   }
 
   stage.addEventListener('pointerdown', (event) => {
-    if (done || discs.size >= COLORS.length) return;
+    if (done || discs.size >= MAX_FINGERS) return;
     event.preventDefault();
-    const used = new Set([...discs.values()].map((d) => d.color));
-    const color = COLORS.find((c) => !used.has(c));
-    const disc = { color, node: el('div', { class: `disc c-${color}` }) };
+    const used = new Set([...discs.values()].map((d) => d.i));
+    let free = 0;
+    while (used.has(free)) free += 1;
+    const disc = newDisc(free);
     discs.set(event.pointerId, disc);
     place(disc, event);
     stage.append(disc.node);
@@ -121,30 +123,30 @@ function names({ onLeave, needPlayers, rerender }) {
   const foot = modeSwitch(rerender);
   if (store.players.length < 2) return [needPlayers(), navigator.maxTouchPoints > 1 ? foot : null];
   let timer;
-  const discs = store.players.map((name, i) => el('div', { class: `disc big c-${COLORS[i % COLORS.length]}` }, name));
-  // Seats the circles on an oval so they fit both tall and wide screens.
-  discs.forEach((node, i) => {
-    const angle = (i / discs.length) * 2 * Math.PI - Math.PI / 2;
-    node.style.left = `${50 + 33 * Math.cos(angle)}%`;
-    node.style.top = `${46 + 34 * Math.sin(angle)}%`;
-    if (discs.length > 6) node.style.cssText += ';width:88px;height:88px;margin:-44px 0 0 -44px;font-size:19px';
-  });
+  const people = store.players.map((name, i) => el('li', {}, playerEmoji(i), el('span', { class: 'big' }, name)));
   const button = el('button', { class: 'btn solid', type: 'button', onclick: pick }, t('pick'));
-  const stage = el('div', { class: 'stage' }, discs, el('div', { class: 'hint' }));
+  const stage = el('div', { class: 'stage names' }, el('p', { class: 'ask big' }, t('whoGets')),
+    el('ul', { class: `people ${people.length > 6 ? 'many' : ''}` }, people));
   const bottom = el('div', { class: 'foot' }, button, navigator.maxTouchPoints > 1 ? foot.firstChild : null);
 
   function pick() {
-    button.disabled = true;
-    const winner = randomInt(discs.length);
-    discs.forEach((d) => d.classList.add('wait'));
+    bottom.style.visibility = 'hidden';
+    people.forEach((person) => person.classList.add('wait'));
     timer = setTimeout(() => {
-      discs.forEach((d, i) => { d.classList.remove('wait'); d.classList.add(i === winner ? 'win' : 'out'); });
-      const inTopHalf = parseFloat(discs[winner].style.top) < 50;
-      crown(stage, discs[winner], COLORS[winner % COLORS.length]);
-      timer = setTimeout(() => {
-        bottom.style.visibility = 'hidden';
-        stage.append(dareCard(t('dareNamed', { name: store.players[winner] }), inTopHalf, rerender));
-      }, REVEAL_MS);
+      const index = randomInt(people.length);
+      // Swaps the list for loose emojis in the same places, ready to move.
+      const box = stage.getBoundingClientRect();
+      const discs = people.map((person, i) => {
+        const from = person.querySelector('.emoji').getBoundingClientRect();
+        const disc = newDisc(i);
+        disc.node.style.left = `${from.left + from.width / 2 - box.left}px`;
+        disc.node.style.top = `${from.top + from.height / 2 - box.top}px`;
+        return disc;
+      });
+      bottom.remove();
+      stage.classList.remove('names');
+      stage.replaceChildren(...discs.map((d) => d.node));
+      reveal({ stage, discs, winner: discs[index], title: t('itsYouNamed', { name: store.players[index] }), again: rerender, onLeave });
     }, 1600);
   }
   onLeave(() => clearTimeout(timer));

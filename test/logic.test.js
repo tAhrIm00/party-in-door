@@ -4,7 +4,7 @@ import { createDeck, randomInt, wheelAngle, bottleAngle } from '../js/random.js'
 import { DARES, TRUTHS, WHEEL } from '../js/content/prompts.js';
 import { allText } from '../js/i18n.js';
 import { store, addPlayer, MAX_PLAYERS } from '../js/store.js';
-import { slotColor } from '../js/games/spin.js';
+import { labelLines, slotColor } from '../js/games/spin.js';
 
 test('a deck deals everything once before repeating, and never twice in a row', () => {
   const items = ['a', 'b', 'c', 'd'];
@@ -54,4 +54,10 @@ test('player names are cleaned, unique and limited', () => {
   assert.equal(addPlayer('rafi'), 'same');
   while (store.players.length < MAX_PLAYERS) addPlayer(`P${store.players.length}`);
   assert.equal(addPlayer('Extra'), 'full');
+});
+
+test('long wheel labels split into two lines at a space', () => {
+  assert.deepEqual(labelLines('Dance'), ['Dance']);
+  assert.deepEqual(labelLines('Pick the next player'), ['Pick the', 'next player']);
+  assert.deepEqual(labelLines('Abcdefghijklmnopqrst'), ['Abcdefghijklmnopqrst']);
 });

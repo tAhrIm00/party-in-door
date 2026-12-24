@@ -4,6 +4,7 @@ import { store, save, addPlayer, MAX_NAME } from './store.js';
 import { finger } from './games/finger.js';
 import { truth } from './games/truth.js';
 import { spin } from './games/spin.js';
+import { playerEmoji } from './emoji.js';
 
 // To add a game: write js/games/<name>.js, add its texts to i18n.js, and list it here.
 const GAMES = [
@@ -46,7 +47,7 @@ function players() {
   const list = el('ul', { class: 'players' });
   const note = el('p', { class: 'note', role: 'status' });
   const input = el('input', { id: 'player-name', maxlength: MAX_NAME, autocomplete: 'off', enterkeyhint: 'done', placeholder: t('name'), 'aria-label': t('name') });
-  const draw = () => list.replaceChildren(...store.players.map((name, i) => el('li', {}, el('span', { class: 'who big' }, name),
+  const draw = () => list.replaceChildren(...store.players.map((name, i) => el('li', {}, playerEmoji(i), el('span', { class: 'who big' }, name),
     el('button', { class: 'btn small', type: 'button', 'aria-label': `${t('remove')} ${name}`, onclick: () => { store.players.splice(i, 1); save(); draw(); input.focus(); } }, t('remove')))));
   draw();
   return el('div', {}, bar(t('whoPlays')), el('main', { class: 'wrap' },
@@ -68,7 +69,7 @@ function render() {
   const game = GAMES.find((g) => g.id === id);
   if (game) {
     const parts = game.screen({ onLeave: (fn) => leave.push(fn), needPlayers, rerender: render });
-    root.replaceChildren(el('div', { class: game.fill ? 'fill' : '' }, bar(t(game.key)), ...parts.filter(Boolean)));
+    root.replaceChildren(el('div', { class: game.fill ? `fill c-${game.color}` : '' }, bar(t(game.key)), ...parts.filter(Boolean)));
   } else root.replaceChildren(id === 'players' ? players() : home());
 }
 

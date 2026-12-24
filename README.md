@@ -24,6 +24,7 @@ There is no build step. Start a local server and open http://localhost:8080
 - `js/games/`: one file per game
 - `js/content/prompts.js`: truths, dares and the starter wheel, in both languages
 - `js/i18n.js`: all button and label texts
+- `js/emoji.js`: the emojis, and each player's colour and emoji
 - `css/app.css`: the card deck style
 
 ## Rules for prompts

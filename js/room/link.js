@@ -6,6 +6,10 @@ import { randomInt } from '../random.js';
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 // No vowels, so a code never spells a word, and no letters or digits that look alike.
 const LETTERS = 'BCDFGHJKMNPQRTVWXZ346789';
+// Long enough that nobody finds a room by trying codes.
+export const CODE_LENGTH = 6;
+// After this long a room that nobody is in may be cleared away. The database allows it from the same age.
+const ROOM_LIFE = 86400000;
 export const roomsWork = Boolean(CONFIG);
 
 let db;
@@ -36,7 +40,7 @@ const read = async (path) => (await api.get(at(path))).val();
 export async function createRoom(name) {
   const me = await connect();
   for (let tries = 0; tries < 8; tries++) {
-    const code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
+    const code = Array.from({ length: CODE_LENGTH }, () => LETTERS[randomInt(LETTERS.length)]).join('');
     try {
       await api.set(at(code), { made: api.serverTimestamp(), host: me, seats: { 0: me }, members: { [me]: { name, seat: 0, online: true } } });
       return code;
@@ -48,15 +52,25 @@ export async function createRoom(name) {
   throw new Error('no free code');
 }
 
-// Returns 'in', or the reason this phone cannot join: 'noRoom', 'roomFull' or 'same' (the name is taken).
+// Clears a room away when it is old and nobody is in it, so that names do not stay in the database. Returns true when it did.
+async function clearOld(code, members) {
+  if (Object.values(members).some((m) => m.online) || await read(`${code}/made`) > Date.now() - ROOM_LIFE) return false;
+  return api.remove(at(code)).then(() => true, () => false);
+}
+
+// Returns 'in', or the reason this phone cannot join: 'noRoom', 'roomLocked', 'roomFull' or 'same' (the name is taken).
 export async function joinRoom(code, name) {
   const me = await connect();
   if (!await read(`${code}/host`)) return 'noRoom';
+  if (await read(`${code}/locked`)) return await isInRoom(code).catch(() => false) ? 'in' : 'roomLocked';
   const members = await read(`${code}/members`) ?? {};
+  if (await clearOld(code, members)) return 'noRoom';
   if (members[me]) return 'in';
   if (Object.values(members).some((m) => m.name.toLowerCase() === name.toLowerCase())) return 'same';
-  for (let seat = 0; seat < MAX_PLAYERS; seat++) {
-    const { committed } = await api.runTransaction(at(`${code}/seats/${seat}`), (taken) => (taken === null ? me : undefined));
+  // A phone that lost its connection while joining may already have a seat.
+  const kept = Object.entries(await read(`${code}/seats`) ?? {}).find(([, id]) => id === me)?.[0];
+  for (let seat = Number(kept ?? 0); seat < MAX_PLAYERS; seat++) {
+    const { committed } = kept !== undefined ? { committed: true } : await api.runTransaction(at(`${code}/seats/${seat}`), (taken) => (taken === null ? me : undefined));
     if (!committed) continue;
     await api.set(at(`${code}/members/${me}`), { name, seat, online: true });
     return 'in';
@@ -66,10 +80,13 @@ export async function joinRoom(code, name) {
 // True when this phone is already a player in the room, for example after a reload.
 export async function isInRoom(code) {
   const me = await connect();
-  return Boolean(await read(`${code}/host`)) && Boolean(await read(`${code}/members/${me}`));
+  if (!await read(`${code}/host`)) return false;
+  // Only members may read the list of a locked room, so for anybody else this fails.
+  const members = await read(`${code}/members`) ?? {};
+  return Boolean(members[me]) && !await clearOld(code, members);
 }
 
-// Follows a room. `changed` gets { me, online, ahead (how far the server's clock is ahead of this phone's, in ms), host, members, state, secret } whenever any part changes.
+// Follows a room. `changed` gets { me, online, ahead (how far the server's clock is ahead of this phone's, in ms), host, locked, members, state, secret } whenever any part changes.
 // `moves` gets [{ key, from, move }], with `move` still as text, on the host's phone only. Returns a function that stops following.
 export async function followRoom(code, changed, moves) {
   const me = await connect();
@@ -97,6 +114,7 @@ export async function followRoom(code, changed, moves) {
     if (host === me && !stopMoves) stopMoves = follow('moves', (all) => all && moves(Object.entries(all).map(([key, move]) => ({ key, ...move }))));
     if (host !== me && stopMoves) { stopMoves(); stopMoves = undefined; }
   });
+  follow('locked', (locked) => keep('locked', locked === true));
   follow('state', (state) => keep('state', JSON.parse(state ?? 'null')));
   follow(`secret/${me}`, (secret) => keep('secret', JSON.parse(secret ?? '{}')));
   return () => stops.forEach((stop) => stop());
@@ -114,6 +132,9 @@ export function saveRoom(code, room, state, secrets, used = []) {
 export const loadRoom = async (code) => JSON.parse(await read(`${code}/private`) ?? 'null');
 // Works only while the current host is away. The database checks that.
 export const becomeHost = (code, me) => api.set(at(`${code}/host`), me);
+
+// Host only. While a room is locked nobody new can come in or see who is there.
+export const lockRoom = (code, locked) => api.set(at(`${code}/locked`), locked);
 
 export async function removeMember(code, id, seat) {
   await api.set(at(`${code}/members/${id}`), null);

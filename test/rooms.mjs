@@ -35,7 +35,7 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
   await page.fill('#my-name', NAMES[0]);
   await host.press('makeRoom', 'main');
   const code = (await page.textContent('.code')).trim();
-  assert.match(code, /^[A-Z0-9]{4}$/);
+  assert.match(code, /^[A-Z0-9]{6}$/);
   await page.waitForSelector(`h1:text("${host.say.gameRoom.replace('{game}', host.say.imposter)}")`);
   assert.ok(await page.isDisabled('.go'), 'one player is too few');
 
@@ -59,6 +59,27 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
   }
   await page.waitForSelector('.people li:nth-child(5)');
   await shot('room-lobby');
+
+  // A locked room lets nobody new in. Removing somebody locks it too, so they cannot come straight back.
+  await host.press('lockRoom');
+  await page.waitForSelector(`.room-top :text("${host.say.lockedNow}")`);
+  await shot('room-locked');
+  const guest = await phone('Guest', lang);
+  phones.pop();
+  const enter = async () => { await guest.page.goto('./#join'); await guest.page.goto(`./#room/${code}`); await guest.page.fill('#my-name', 'Guest'); await guest.press('joinRoom', 'main'); };
+  await enter();
+  await guest.see('roomLocked');
+  await host.press('unlockRoom');
+  await enter();
+  await page.click(`.people li:has-text("Guest") button`);
+  await shot('room-remove');
+  await host.press('remove', '.sheet');
+  await guest.page.waitForSelector('#my-name');
+  await enter();
+  await guest.see('roomLocked');
+  await host.press('unlockRoom');
+  await guest.page.context().close();
+  await page.waitForSelector('.people li:nth-child(5)');
 
   const by = (name) => phones.find((p) => p.name === name);
   const each = (work, who = phones) => Promise.all(who.map(work));
@@ -107,6 +128,12 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
   await page.click(`.chips button:text-is("${host.say.question}")`);
   await host.press('startGame');
   await each((one) => one.page.waitForSelector('#answer'));
+  // A made-up move that breaks the rules' code is skipped, and the game goes on.
+  await by('Nila').page.evaluate(async (room) => {
+    const sdk = 'https://www.gstatic.com/firebasejs/13.5.1/firebase-';
+    const [{ getApp }, { getAuth }, { sendMove }] = await Promise.all([import(`${sdk}app.js`), import(`${sdk}auth.js`), import('/js/room/link.js')]);
+    for (let round = 1; round < 6; round++) await sendMove(room, getAuth(getApp()).currentUser.uid, { slot: 'main', round, kind: 'answer', text: { toString: 1 } });
+  }, code);
   await page.fill('#answer', 'half typed');
   await by('Nila').page.fill('#answer', 'Rice');
   await by('Nila').press('sendAnswer');

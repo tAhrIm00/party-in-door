@@ -199,9 +199,9 @@ h2 { font-size: 22px; font-weight: 700; line-height: 1.25; margin: 26px 0 12px; 
 .home-bar .btn { flex: 1; max-width: 340px; border-color: var(--white); padding-inline: 10px; }
 .entry { display: grid; gap: 8px; padding-top: 10px; } .entry label { font-weight: 700; margin-top: 10px; }
 .entry input { width: 100%; min-height: 64px; padding: 6px 16px; border: 3px solid var(--navy); border-radius: 14px; background: var(--white); font-size: 24px; }
-.entry #code { min-height: 110px; text-align: center; text-transform: uppercase; font-size: 76px; letter-spacing: .06em; }
+.entry #code { min-height: 110px; text-align: center; text-transform: uppercase; font-size: 58px; letter-spacing: .06em; }
 .room-top { text-align: center; padding-bottom: 24px; } .room-top .bar { text-align: left; } .room-top .btn { border-color: currentColor; }
-.code { font-size: clamp(96px, 30vw, 170px); letter-spacing: .02em; line-height: 1.1; }
+.code { font-size: clamp(64px, 21vw, 130px); letter-spacing: .02em; line-height: 1.1; }
 .room .in { text-align: center; font-size: 32px; margin: 16px 0 0; } .center { text-align: center; }
 .room .people { --face: 84px; padding: 18px 0; gap: 14px 8px; } .room .people.many { --face: 66px; } .room .people li { width: calc(var(--face) + 16px); font-size: 24px; }
 .away .emoji, .away .big { opacity: .5; } .away small { display: block; font-size: 16px; } .people .btn { padding: 4px 8px; }

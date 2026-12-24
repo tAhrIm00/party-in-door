@@ -15,7 +15,7 @@ import { play } from '../sound.js';
 import { WORDS } from '../content/words.js';
 import { MOVIES } from '../content/movies.js';
 import { RULES, act, begin, clearScores, newRoom, publicState, secretState } from './engine.js';
-import { becomeHost, createRoom, followRoom, isInRoom, joinRoom, leaveRoom, loadRoom, removeMember, roomsWork, saveRoom, sendMove } from './link.js';
+import { CODE_LENGTH, becomeHost, createRoom, followRoom, isInRoom, joinRoom, leaveRoom, loadRoom, lockRoom, removeMember, roomsWork, saveRoom, sendMove } from './link.js';
 import { VIEWS } from './views.js';
 
 export { roomsWork };
@@ -166,7 +166,7 @@ export function phonePicker(game) {
 // Asks for a name, and for the code unless this phone makes the room.
 export function entryPage(bar, making, code = '') {
   const name = el('input', { id: 'my-name', maxlength: MAX_NAME, autocomplete: 'off', value: store.me, enterkeyhint: 'done' });
-  const letters = el('input', { id: 'code', class: 'big', maxlength: 4, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: code, enterkeyhint: 'done' });
+  const letters = el('input', { id: 'code', class: 'big', maxlength: CODE_LENGTH, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: code, enterkeyhint: 'done' });
   const note = el('p', { class: 'note', role: 'status' });
   const send = el('button', { class: 'btn solid go', type: 'submit' }, t(making ? 'makeRoom' : 'joinRoom'));
   const submit = async (event) => {
@@ -174,7 +174,7 @@ export function entryPage(bar, making, code = '') {
     const me = cleanName(name.value);
     const typed = letters.value.trim().toUpperCase();
     if (!me) { note.textContent = t('empty'); name.focus(); return; }
-    if (!making && typed.length !== 4) { note.textContent = t('codeShort'); letters.focus(); return; }
+    if (!making && typed.length < 4) { note.textContent = t('codeShort'); letters.focus(); return; }
     store.me = me;
     save();
     send.disabled = true;
@@ -236,22 +236,28 @@ export function roomPage(bar, code, onLeave) {
   };
 
   function lobby(mine, tabs) {
-    const { members, host, me, state } = mine.view;
+    const { members, host, me, state, locked } = mine.view;
     const isHost = amHost(mine);
     const everyone = seated(members);
     const pick = state?.pick;
     const here = everyone.filter((p) => p.online).length;
-    put('lobby'.padEnd(40) + JSON.stringify([store.lang, everyone, host, pick, Boolean(tabs)]), () => [
+    put('lobby'.padEnd(40) + JSON.stringify([store.lang, everyone, host, locked, pick, Boolean(tabs)]), () => [
       el('div', { class: 'c-blue room-top' }, bar(pick ? t('gameRoom', { game: t(pick.game) }) : t('room')), el('p', { class: 'lead' }, t('codeHow')), el('p', { class: 'big code' }, code),
-        button(t('shareLink'), () => share(code), 'small')),
+        locked && el('p', { class: 'lead' }, t('lockedNow')),
+        el('div', { class: 'row' }, button(t('shareLink'), () => share(code), 'small'), isHost && button(t(locked ? 'unlockRoom' : 'lockRoom'), () => lockRoom(code, !locked).catch(() => {}), 'small'))),
       tabs && el('div', { class: 'gap' }, tabs),
       el('main', { class: 'wrap' }, el('h2', { class: 'big in' }, t(here === 1 ? 'onlyYouIn' : 'playersIn', { n: num(here) })),
         el('ul', { class: `people${everyone.length > 6 ? ' many' : ''}` }, everyone.map((p) => el('li', { class: p.online ? '' : 'away' }, playerEmoji(p.seat), el('span', { class: 'big' }, p.name),
-          !p.online && el('small', {}, t('away')), !p.online && isHost && button(t('remove'), () => removeMember(code, p.id, p.seat).catch(() => {}), 'small')))),
+          !p.online && el('small', {}, t('away')), isHost && p.id !== me && button(t('remove'), () => remove(p), 'small')))),
         ...(isHost ? hostChoices(mine, pick, here) : [el('p', { class: 'lead center' }, `${t('isHost', { name: members[host]?.name ?? '…' })} ${pick ? t(`${pick.game}How`) : t('hostChooses')}`),
           pick && !RULES[pick.game].noPoints && el('p', { class: 'lead center strong' }, goalText(pick.game, pick.goal))]),
         el('div', { class: 'row gap' }, button(t('leaveRoom'), () => (here > 1 ? confirm(t('leaveSure'), t('leaveRoom'), () => leave(mine)) : leave(mine))))),
     ]);
+  }
+  // Somebody who is still here could come straight back, so removing them locks the room first.
+  function remove(p) {
+    const out = () => removeMember(code, p.id, p.seat).catch(() => {});
+    if (p.online) confirm(t('removeSure', { name: p.name }), t('remove'), () => lockRoom(code, true).then(out, () => {})); else out();
   }
   function hostChoices(mine, pick, here) {
     const few = pick && here < least(pick);

@@ -21,7 +21,24 @@ export async function wordGames({ page, shot, size, lang }) {
   const start = async () => { await page.click('.go'); await page.clock.runFor(3100); };
   const answer = async (nth) => { await page.click(`.round .row .btn:nth-child(${nth})`); await page.clock.runFor(700); };
 
-  // Charades: a right word is worth a point to the guesser and to the friend who acted it.
+  // Charades with one actor: only the actor scores, and the note names nobody else.
+  await visit('charades');
+  await shot('charades-act-setup');
+  assert.ok(await page.evaluate(() => document.querySelector('.go').getBoundingClientRect().bottom <= innerHeight), `${label}: Start is on screen`);
+  await start();
+  await shot('charades-act-word');
+  assert.equal(await page.locator('.round .note .emoji').count(), 0);
+  await answer(2); await answer(2); await answer(1);
+  await page.click('.round-top .btn');
+  assert.deepEqual((await page.locator('.scores li').allTextContents()).map(digits), [2, 0, 0]);
+  await page.click('.trophy');
+  await page.click('.sheet .btn.solid');
+  await page.click('.sheet .btn.solid');
+
+  // Phone on a forehead: a right word is worth a point to the guesser and to the friend who acted it.
+  // The choice is still there after a reload.
+  await visit('charades');
+  await page.click('.ways .btn:nth-child(2)');
   await visit('charades');
   await shot('charades-setup');
   assert.ok(await page.evaluate(() => document.querySelector('.go').getBoundingClientRect().bottom <= innerHeight), `${label}: Start is on screen`);
@@ -54,8 +71,8 @@ export async function wordGames({ page, shot, size, lang }) {
   assert.equal(await page.textContent('.turn .big'), NAMES[1], 'the next player is up');
 
   // Every pack: the longest titles still fit.
-  await page.click('.chips .btn:first-child');
-  assert.equal(await page.locator('.chips .btn[aria-pressed=true]').count(), 16);
+  await page.click('.chips[aria-label] >> nth=1 >> .btn >> nth=0');
+  assert.equal(await page.locator('.chips .btn[aria-pressed=true]').count(), 17);
   await start();
   for (let i = 0; i < 40; i++) {
     const text = await page.textContent('.word .big');

@@ -22,11 +22,13 @@ function fit(node) {
 }
 
 // One timed round: a word at a time, with buttons for got it and pass.
-//   actor: names the friend who acts each word, who also earns a point
-//   tilt: the phone may be on a forehead, so nodding works too
 //   banned: shows the words that may not be said, and a button for slips
-function timedGame({ key, color, deal, picksPacks, actor, tilt, banned }) {
+//   ways: ways to play, which the group picks from when there are two. `id` starts the names of its texts
+//     actor: names the friend who acts each word, who also earns a point
+//     tilt: the phone may be on a forehead, so nodding works too
+function timedGame({ key, color, deal, picksPacks, banned, ways = [{ id: key }] }) {
   let turn = 0;
+  const chosen = () => ways.find(({ id }) => id === store.ways[key]) ?? ways[0];
 
   return ({ onLeave, rerender }) => {
     const people = store.players;
@@ -37,11 +39,14 @@ function timedGame({ key, color, deal, picksPacks, actor, tilt, banned }) {
     onLeave(() => stop());
 
     function setup() {
+      const way = chosen();
+      const wayButtons = ways.length > 1 && ways.map(({ id }) => el('button', { class: 'btn small', type: 'button', 'aria-pressed': String(id === way.id), onclick: () => { store.ways[key] = id; save(); setup(); } }, t(`${id}Way`)));
       const lengths = LENGTHS.map((s) => el('button', { class: 'btn small', type: 'button', 'aria-pressed': String(store.seconds === s), onclick: () => { store.seconds = s; save(); setup(); } }, t('seconds', { n: num(s) })));
       main.replaceChildren(...[
-        scoring && el('div', { class: 'turn' }, playerEmoji(turn), el('p', {}, t(`${key}Turn`)), el('p', { class: 'big' }, people[turn]),
+        wayButtons && el('div', { class: 'chips ways', role: 'group', 'aria-label': t('ways') }, wayButtons),
+        scoring && el('div', { class: 'turn' }, playerEmoji(turn), el('p', {}, t(`${way.id}Turn`)), el('p', { class: 'big' }, people[turn]),
           el('button', { class: 'btn small', type: 'button', onclick: () => { turn = (turn + 1) % people.length; setup(); } }, t('someoneElse'))),
-        el('p', { class: 'lead' }, t(`${key}Rules`)),
+        el('p', { class: 'lead' }, t(`${way.id}Rules`)),
         picksPacks && el('h2', {}, t('packs')), picksPacks && packPicker(WORDS, 'packs'),
         el('h2', {}, t('time')), el('div', { class: 'chips' }, lengths),
         el('div', { class: 'sticky' }, el('button', { class: 'btn solid go', type: 'button', onclick: start }, t('start'))),
@@ -49,6 +54,7 @@ function timedGame({ key, color, deal, picksPacks, actor, tilt, banned }) {
     }
 
     function start() {
+      const { id, actor, tilt } = chosen();
       if (tilt) askForTilt();
       const answers = [];
       const others = people.map((_, i) => i).filter((i) => i !== turn);
@@ -61,7 +67,7 @@ function timedGame({ key, color, deal, picksPacks, actor, tilt, banned }) {
       const later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); };
 
       const clock = el('p', { class: 'clock big', role: 'timer' });
-      const note = el('div', { class: 'note' }, t(`${key}Ready`));
+      const note = el('div', { class: 'note' }, t(`${id}Ready`));
       const word = el('p', { class: 'big', 'aria-live': 'polite' });
       const list = el('ul', { class: 'banned' });
       const button = (kind, style) => el('button', { class: `btn ${style}`, type: 'button', disabled: true, onclick: () => answer(kind) }, t(kind));
@@ -107,7 +113,7 @@ function timedGame({ key, color, deal, picksPacks, actor, tilt, banned }) {
         dialog.classList.remove('flash-got', 'flash-pass', 'flash-slip');
         item = deal();
         who = others[answers.length % others.length];
-        note.replaceChildren(...(actor && scoring ? [playerEmoji(who), t('acts', { name: people[who] })] : [t(tilt ? 'nod' : `${key}Note`)]));
+        note.replaceChildren(...(actor && scoring ? [playerEmoji(who), t('acts', { name: people[who] })] : [t(`${id}Note`)]));
         if (banned) list.replaceChildren(...item[`${store.lang}Banned`].map((w) => el('li', {}, w)));
         say(item[store.lang]);
         busy = false;
@@ -129,12 +135,12 @@ function timedGame({ key, color, deal, picksPacks, actor, tilt, banned }) {
         stop();
         if (ends) play('end');
         dialog.close();
-        if (ends) results(answers); else setup();
+        if (ends) results(answers, actor); else setup();
       }
       countIn(3);
     }
 
-    function results(answers) {
+    function results(answers, actor) {
       const count = (kind) => answers.filter((a) => a.kind === kind).length;
       const score = Math.max(0, count('got') - count('slip'));
       if (scoring) {
@@ -159,6 +165,6 @@ function timedGame({ key, color, deal, picksPacks, actor, tilt, banned }) {
 }
 
 const dealWord = packDealer(WORDS, 'packs');
-export const charades = timedGame({ key: 'charades', color: 'yellow', deal: dealWord, picksPacks: true, actor: true, tilt: true });
+export const charades = timedGame({ key: 'charades', color: 'yellow', deal: dealWord, picksPacks: true, ways: [{ id: 'act' }, { id: 'forehead', actor: true, tilt: true }] });
 export const reverse = timedGame({ key: 'reverse', color: 'pink', deal: dealWord, picksPacks: true });
 export const forbidden = timedGame({ key: 'forbidden', color: 'green', deal: createDeck(FORBIDDEN), banned: true });

@@ -141,7 +141,7 @@ h2 { font-size: 22px; font-weight: 700; line-height: 1.25; margin: 26px 0 12px; 
 .chips .btn[aria-pressed=true] { background: var(--navy); color: var(--white); }
 .sticky { position: sticky; bottom: 0; margin-top: 26px; padding: 12px 0 16px; background: var(--sky); }
 .go { width: 100%; min-height: 64px; font-size: 24px; }
-.setup .turn .btn { margin-top: 10px; }
+.setup .turn .btn { margin-top: 10px; } .ways { margin-bottom: 18px; }
 .gap { margin: 26px 0; }
 .card.random { min-height: 230px; } .card.random .big { font-size: clamp(48px, 13vw, 84px); overflow-wrap: anywhere; }
 .card.clue { text-align: center; } .card.clue .big { overflow-wrap: anywhere; }

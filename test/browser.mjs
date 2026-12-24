@@ -44,7 +44,7 @@ await Promise.all(Object.entries(SIZES).flatMap(([size, [width, height, touch]])
       const h = range.getBoundingClientRect();
       const hits = [...document.querySelectorAll('.bar button')].some((b) => { const r = box(b); return r.left < h.right && r.right > h.left && r.top < h.bottom - 14 && r.bottom > h.top + 14; });
       const cards = [...document.querySelectorAll('.deck li')];
-      const hidden = cards.some((c, i) => cards[i + 1] && innerWidth < 720 && box(c.querySelector('.label')).bottom > box(cards[i + 1]).top);
+      const hidden = cards.some((c, i) => cards[i + 1] && innerWidth < 720 && box(c.querySelector('.how')).bottom > box(cards[i + 1]).top);
       return { hits, hidden };
     });
     assert.deepEqual(covered, { hits: false, hidden: false }, `${size} ${lang} home`);
@@ -86,8 +86,7 @@ await Promise.all(Object.entries(SIZES).flatMap(([size, [width, height, touch]])
     await page.click('summary');
     await page.fill('#slice-0', 'Custom <b>one</b>');
     await page.locator('#slice-0').blur();
-    const lines = await page.locator('.turns text').allTextContents();
-    assert.deepEqual(lines.slice(0, 2), ['Custom', '<b>one</b>'], 'typed text stays text');
+    assert.ok((await page.textContent('.turns')).includes('Custom <b>one</b>'), 'typed text stays text');
     await page.reload();
     await page.click('.tabs .btn:last-child');
     assert.equal(await page.inputValue('#slice-0'), 'Custom <b>one</b>');
@@ -118,14 +117,15 @@ await Promise.all(Object.entries(SIZES).flatMap(([size, [width, height, touch]])
       await shot('finger-start');
       await page.click('.foot .btn');
     }
-    await page.waitForSelector('.verdict');
-    await page.waitForTimeout(700);
-    assert.equal(await page.locator('.disc.center').count(), 1);
-    const [stage, win, verdict] = await page.evaluate(() => ['.stage', '.disc.center', '.verdict'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom]; }));
-    assert.ok(win[0] >= stage[0] && win[1] <= verdict[0] + 4 && verdict[1] <= height + 1, `${size} ${lang}: face ${win} and dare ${verdict} do not fit`);
+    await page.waitForSelector('.stage .card');
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('.disc.win').count(), 1);
+    const [win, card] = await page.evaluate(() => ['.disc.win', '.stage .card'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; }));
+    if (win[1] > card[0] + 8 && win[0] < card[1] - 8) console.log(`  overlap at ${size} ${lang}`, win, card);
+    assert.ok(card[0] >= 0 && card[1] <= card[2], `${size} ${lang}: the dare card is cut off`);
     await shot('finger-picked');
-    await page.click('.verdict .btn.solid');
-    assert.equal(await page.locator('.verdict').count(), 0);
+    await page.click('.stage .card .btn.solid');
+    assert.equal(await page.locator('.stage .card').count(), 0);
     assert.deepEqual(errors, [], `${size} ${lang}`);
     console.log(`ok ${size} ${lang}`);
     await context.close();

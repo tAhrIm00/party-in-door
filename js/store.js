@@ -1,0 +1,31 @@
+export const MAX_PLAYERS = 12;
+export const MAX_NAME = 14;
+const KEY = 'partyindoor.v1';
+
+// Storage can be missing or blocked, for example in a private window. The app then
+// works the same but forgets everything on reload.
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; }
+}
+
+const saved = load();
+export const store = {
+  lang: saved.lang === 'bn' ? 'bn' : 'en',
+  players: Array.isArray(saved.players) ? saved.players.filter((p) => typeof p === 'string').slice(0, MAX_PLAYERS) : [],
+  wheel: Array.isArray(saved.wheel) ? saved.wheel.filter((p) => typeof p === 'string') : null,
+};
+
+export function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* see load() */ }
+}
+
+// Returns 'added', or the reason the name was not added.
+export function addPlayer(raw) {
+  const name = raw.trim().replace(/\s+/g, ' ').slice(0, MAX_NAME);
+  if (!name) return 'empty';
+  if (store.players.length >= MAX_PLAYERS) return 'full';
+  if (store.players.some((p) => p.toLowerCase() === name.toLowerCase())) return 'same';
+  store.players.push(name);
+  save();
+  return 'added';
+}

@@ -22,12 +22,16 @@ export function fit(node) {
   do node.style.fontSize = `${size}px`; while ((node.scrollWidth > box.clientWidth || node.scrollHeight > box.clientHeight) && (size *= 0.92) > 20);
 }
 
+export const secondsPicker = (changed) => el('div', { class: 'chips', role: 'group', 'aria-label': t('time') }, LENGTHS.map((s) => el('button', {
+  class: 'btn small', type: 'button', 'aria-pressed': String(store.seconds === s), onclick: () => { store.seconds = s; save(); changed(); },
+}, t('seconds', { n: num(s) }))));
+
 // One timed round: a word at a time, with buttons for got it and pass.
 //   banned: shows the words that may not be said, and a button for slips
 //   ways: ways to play, which the group picks from when there are two
 //     actor: names the friend who acts each word, who also earns a point
 //     tilt: the phone may be on a forehead, so nodding works too
-function timedGame({ key, color, deal, picksPacks, banned, ways = [{ id: key }] }) {
+export function timedGame({ key, color, deal, picksPacks, banned, ways = [{ id: key }] }) {
   let turn = 0;
 
   return ({ onLeave, rerender }) => {
@@ -40,14 +44,13 @@ function timedGame({ key, color, deal, picksPacks, banned, ways = [{ id: key }] 
 
     function setup() {
       const way = chosenWay(key, ways);
-      const lengths = LENGTHS.map((s) => el('button', { class: 'btn small', type: 'button', 'aria-pressed': String(store.seconds === s), onclick: () => { store.seconds = s; save(); setup(); } }, t('seconds', { n: num(s) })));
       main.replaceChildren(...[
         ways.length > 1 && wayPicker(key, ways, setup),
         scoring && el('div', { class: 'turn' }, playerEmoji(turn), el('p', {}, t(`${way.id}Turn`)), el('p', { class: 'big' }, people[turn]),
           el('button', { class: 'btn small', type: 'button', onclick: () => { turn = (turn + 1) % people.length; setup(); } }, t('someoneElse'))),
         el('p', { class: 'lead' }, t(`${way.id}Rules`)),
         picksPacks && el('h2', {}, t('packs')), picksPacks && packPicker(WORDS, 'packs'),
-        el('h2', {}, t('time')), el('div', { class: 'chips' }, lengths),
+        el('h2', {}, t('time')), secondsPicker(setup),
         el('div', { class: 'sticky' }, el('button', { class: 'btn solid go', type: 'button', onclick: start }, t('start'))),
       ].filter(Boolean));
     }

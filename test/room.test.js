@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { act, begin, newRoom, publicState, secretState, topVote } from '../js/room/engine.js';
+import { act, begin, newRoom, publicState, secretState } from '../js/room/engine.js';
+import { topVote } from '../js/room/help.js';
 
 const people = ['a', 'b', 'c', 'd', 'e'].map((id, seat) => ({ id, name: id.toUpperCase(), seat }));
 const ids = people.map((p) => p.id);

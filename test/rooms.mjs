@@ -1,7 +1,8 @@
-// Plays the room games with several phones at once, against the Firebase emulators (see README.md).
+// Plays the first room games with several phones at once, against the Firebase emulators (see README.md).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { allText } from '../js/i18n.js';
+import { moreRooms } from './rooms-more.mjs';
 
 const NAMES = ['Rafi', 'Nila', 'Sami', 'Tania', 'Jamil'];
 const PRACTICE = `export const CONFIG = ${JSON.stringify({ apiKey: 'practice', projectId: 'demo-party', databaseURL: 'http://127.0.0.1:9000/?ns=demo-party-default-rtdb',
@@ -61,6 +62,8 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
 
   const by = (name) => phones.find((p) => p.name === name);
   const each = (work, who = phones) => Promise.all(who.map(work));
+  // PART=first or PART=more plays only one half, so that the halves can run side by side.
+  if (process.env.PART === 'more') return moreRooms({ now: host, phones, each, shot, label });
   const cards = () => each(async (one) => {
     await one.press('showCard');
     const text = await one.page.textContent('.mine .big');
@@ -195,8 +198,10 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
   await hunter.tap(killer.name, '.sheet');
   await each((one) => one.page.waitForSelector('.crowd'));
 
-  // Leaving takes you off the list. The last one out closes the room.
   await now.press('otherGame');
+  if (process.env.PART !== 'first') await moreRooms({ now, phones, each, shot, label });
+
+  // Leaving takes you off the list. The last one out closes the room.
   for (const [i, one] of [...phones].reverse().entries()) {
     await one.press('leaveRoom', 'main');
     if (i < 4) await one.press('leaveRoom', '.sheet');

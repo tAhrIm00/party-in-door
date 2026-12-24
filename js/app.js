@@ -11,8 +11,12 @@ import { imposter, question } from './games/odd.js';
 import { number } from './games/number.js';
 import { mission } from './games/mission.js';
 import { killer } from './games/killer.js';
+import { never } from './games/never.js';
+import { lie } from './games/lie.js';
+import { spectrum } from './games/spectrum.js';
+import { sound } from './games/sound.js';
 import { playerEmoji } from './emoji.js';
-import { openScores } from './scores.js';
+import { goalButton, keepsScore, openScores, watchGoal } from './scores.js';
 import { ROOM_GAMES, entryPage, homeBar, phonePicker, roomPage, roomsWork } from './room/room.js';
 
 // To add a game: write js/games/<name>.js, add its texts to i18n.js, and list it here.
@@ -30,6 +34,10 @@ const GAMES = [
   { id: 'odd-question-out', key: 'question', color: 'orange', screen: question, scores: true },
   { id: 'number-on-your-head', key: 'number', color: 'blue', screen: number, scores: true },
   { id: 'secret-mission', key: 'mission', color: 'orange', screen: mission, scores: true },
+  { id: 'never-have-i-ever', key: 'never', color: 'pink', screen: never, scores: true },
+  { id: 'two-truths-and-a-lie', key: 'lie', color: 'yellow', screen: lie, scores: true },
+  { id: 'guess-the-spectrum', key: 'spectrum', color: 'blue', screen: spectrum, scores: true },
+  { id: 'guess-the-sound', key: 'sound', color: 'orange', screen: sound, scores: true },
   { id: 'find-the-killer', key: 'killer', color: 'green', screen: killer, scores: true },
 ];
 
@@ -62,7 +70,7 @@ function home() {
     el('ul', { class: 'deck' }, GAMES.map((game) => el('li', {},
       el('button', { class: `game c-${game.color}`, type: 'button', onclick: () => go(game.id) },
         el('span', {}, el('span', { class: 'name big' }, t(game.key)), el('span', { class: 'how' }, t(`${game.key}How`))), icon(game.key))))),
-    el('p', { class: 'soon' }, t('soon')), roomsWork && homeBar());
+    roomsWork && homeBar());
 }
 
 function players() {
@@ -92,9 +100,16 @@ function render() {
   const game = GAMES.find((g) => g.id === id);
   if (game) {
     const parts = game.screen({ onLeave, needPlayers, addPlayers, rerender: render });
+    // Never have I ever counts fingers down, so a new number of fingers starts it again.
+    const newGoal = () => { if (game.key === 'never') delete store.scores.never; save(); render(); };
+    const top = el('div', { class: 'choices' }, roomsWork && ROOM_GAMES.includes(game.key) && phonePicker(game.key), game.scores && keepsScore() && goalButton(game.key, newGoal));
     const scores = game.scores && (() => openScores(game.key, { addPlayers, rerender: render }));
-    root.replaceChildren(el('div', { class: game.fill ? `fill c-${game.color}` : '' }, bar(t(game.key), scores), ...[roomsWork && ROOM_GAMES.includes(game.key) && phonePicker(game.key), ...parts].filter(Boolean)));
-  } else if (roomsWork && id === 'room' && code) root.replaceChildren(roomPage(bar, code.toUpperCase(), onLeave));
+    root.replaceChildren(el('div', { class: game.fill ? `fill c-${game.color}` : '' }, bar(t(game.key), scores), ...[top.childElementCount && top, ...parts].filter(Boolean)));
+    watchGoal(game.scores && game.key !== 'never' && game.key, render);
+    return;
+  }
+  watchGoal();
+  if (roomsWork && id === 'room' && code) root.replaceChildren(roomPage(bar, code.toUpperCase(), onLeave));
   else if (roomsWork && (id === 'make' || id === 'join')) root.replaceChildren(entryPage(bar, id === 'make'));
   else root.replaceChildren(id === 'players' ? players() : home());
 }

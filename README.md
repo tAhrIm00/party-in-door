@@ -2,7 +2,11 @@
 
 Party games for a group sharing one screen, in English and Bangla. Browser version first. Android and iPhone come later. The name is a working title.
 
-Playable now: finger picker, truth or dare, charades, reverse charades, forbidden words, guess the movie, random word, spin (a bottle, or a wheel you write yourself), imposter, odd question out, number on your head, secret mission, and find the killer (wink murder or mafia). Each game keeps its own points, except random word.
+All 17 games are in, and each one works on one shared phone or in a room where everybody uses their own phone. The players choose how many points win (`js/goal.js`).
+
+- One player at a time, the others wait: truth or dare, charades, reverse charades, forbidden words, spin
+- One player starts, then everybody answers: guess the spectrum, two truths and a lie
+- Everybody at once: imposter, odd question out, number on your head, secret mission, find the killer, guess the movie, guess the sound, never have I ever, finger picker, random word
 
 ## Run it
 
@@ -20,12 +24,12 @@ There is no build step. Start a local server and open http://localhost:8080
 
 ## Rooms
 
-Truth or dare, imposter, odd question out, number on your head, secret mission and find the killer can also be played with everybody on their own phone. The phones find each other through a Firebase Realtime Database, so they need the internet, not the same Wi-Fi.
+The phones in a room find each other through a Firebase Realtime Database, so they need the internet, not the same Wi-Fi.
 
-- `js/room/engine.js`: the rules of each room game. They run on the host's phone
+- `js/room/engine.js`: the core and the first six games' rules. `rules-turns.js` and `rules-all.js` have the other eleven. They run on the host's phone
 - `js/room/link.js`: everything that talks to Firebase. `js/room/config.js` holds the project's web config, and rooms are hidden while it is `null`
 - `js/room/room.js`: making and joining a room, the lobby, and a new host when the old one drops out
-- `js/room/views.js`: what each phone shows
+- `js/room/views.js`, `views-turns.js` and `views-all.js`: what each phone shows
 - `database.rules.json`: who may read and write what. Paste it into the Rules tab of the database after every change
 
 To test rooms, start the emulators in one terminal and point the browser test at a copy of the `firebase` package:

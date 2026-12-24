@@ -69,11 +69,11 @@ export async function isInRoom(code) {
   return Boolean(await read(`${code}/host`)) && Boolean(await read(`${code}/members/${me}`));
 }
 
-// Follows a room. `changed` gets { me, online, host, members, state, secret } whenever any part changes.
+// Follows a room. `changed` gets { me, online, ahead (how far the server's clock is ahead of this phone's, in ms), host, members, state, secret } whenever any part changes.
 // `moves` gets [{ key, from, move }], with `move` still as text, on the host's phone only. Returns a function that stops following.
 export async function followRoom(code, changed, moves) {
   const me = await connect();
-  const view = { me, online: true };
+  const view = { me, online: true, ahead: 0 };
   const mine = at(`${code}/members/${me}/online`);
   const stops = [];
   let stopMoves;
@@ -85,6 +85,7 @@ export async function followRoom(code, changed, moves) {
     if (online && view.members?.[me]) { await api.onDisconnect(mine).set(false); await api.set(mine, true).catch(() => {}); }
     keep('online', online);
   }));
+  stops.push(api.onValue(api.ref(db, '.info/serverTimeOffset'), (snap) => { view.ahead = snap.val() ?? 0; }));
   let marked = false;
   follow('members', (members) => {
     keep('members', members ?? {});

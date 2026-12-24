@@ -1,34 +1,17 @@
 // What one phone shows for each room game. Every view gets:
 //   game: what everybody may see.  secret: what only this player may see.  me: this player's id
 //   people: [{ id, name, seat }] in this round.  who(id): one of them.  isHost
-//   send(move): tells the host's phone.  scores(): the points so far
+//   send(move): tells the host's phone.  scores(): the points so far.  now(): the time that all phones share
+//   won: somebody reached the goal. `waiting` and `isHost` are then false, so the view offers nothing to tap
+// The newer games are in views-turns.js (one player at a time) and views-all.js (everybody at once).
 import { el } from '../dom.js';
 import { t, num } from '../i18n.js';
-import { store } from '../store.js';
 import { playerEmoji } from '../emoji.js';
 import { openDialog } from '../dialog.js';
 import { faceButtons, pointsText } from '../scores.js';
-
-const say = (text) => text[store.lang];
-const big = (text, more = '') => el('p', { class: `big ${more}` }, text);
-const lead = (text, more = '') => el('p', { class: `lead ${more}` }, text);
-const button = (text, onclick, style = '') => el('button', { class: `btn ${style}`, type: 'button', onclick }, text);
-const go = (text, onclick) => el('div', { class: 'sticky' }, button(text, onclick, 'solid go'));
-const face = (person, ...below) => el('div', { class: 'turn', role: 'status' }, playerEmoji(person.seat), big(person.name), ...below);
-const except = (people, ...ids) => people.filter((p) => !ids.includes(p.id));
-
-// A private card starts closed, so nobody reads it over a shoulder. It stays open on this phone until it is closed.
-let openCard;
-function myCard(key, kind, text, note) {
-  const box = el('div', { class: 'card mine' });
-  const draw = () => {
-    const open = openCard === key;
-    const flip = button(t(open ? 'hideIt' : 'showCard'), () => { openCard = open ? null : key; draw(); }, open ? '' : 'solid');
-    box.replaceChildren(...[el('p', { class: 'kind' }, open ? kind : t('justYou')), open && big(text), open && note && el('p', {}, note), el('div', { class: 'row' }, flip)].filter(Boolean));
-  };
-  draw();
-  return box;
-}
+import { big, button, except, face, go, lead, myCard, say } from './parts.js';
+import { charades, forbidden, lie, reverse, spectrum, spin, word } from './views-turns.js';
+import { finger, movie, never, sound } from './views-all.js';
 
 function votes({ game, people, who }) {
   const count = {};
@@ -81,7 +64,8 @@ function number({ game, secret, me, people, who, waiting, send, scores }) {
     : [lead(t('guessSent'), 'strong')])];
 }
 
-function truth({ game, me, people, waiting, send, scores }) {
+function truth({ game, me, people, waiting, send, scores, won }) {
+  if (won) return [scores()];
   const now = people[game.turn];
   const mine = now.id === me && waiting;
   const top = face(now, lead(t(mine ? 'turn' : 'theirTurn')));
@@ -144,4 +128,4 @@ function killer(ctx) {
     ...(waiting ? [el('h2', {}, t('whoGoes')), faceButtons(except(inside, me), (p) => send({ kind: 'vote', id: p.id })), el('div', { class: 'row gap' }, button(t('nobody'), () => send({ kind: 'vote', id: 'nobody' })))] : [!amOut && lead(t('voteSent'), 'strong')])];
 }
 
-export const VIEWS = { truth, imposter: odd('imposter'), question: odd('question'), number, mission, killer };
+export const VIEWS = { truth, imposter: odd('imposter'), question: odd('question'), number, mission, killer, charades, reverse, forbidden, spin, word, spectrum, lie, finger, movie, sound, never };

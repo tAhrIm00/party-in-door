@@ -20,3 +20,12 @@ export function play(name) {
     }
   } catch { /* No sound is fine; the screen shows the same thing. */ }
 }
+
+// Plays one of the recorded sounds, from the start. A new one stops the last one.
+let file;
+export function playFile(id) {
+  file?.pause();
+  file = new Audio(`sounds/${id}.mp3`);
+  file.play().catch(() => {});
+}
+export const stopFile = () => file?.pause();

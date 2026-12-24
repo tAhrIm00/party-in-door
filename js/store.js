@@ -21,6 +21,7 @@ export const store = {
   seconds: [60, 90, 120].includes(saved.seconds) ? saved.seconds : 60,
   ways: saved.ways && typeof saved.ways === 'object' ? saved.ways : {},
   missions: saved.missions && typeof saved.missions === 'object' ? saved.missions : {},
+  goals: Object.fromEntries(Object.entries(saved.goals ?? {}).filter(([, n]) => Number.isInteger(n) && n >= 0 && n < 100)),
   scores: saved.scores && typeof saved.scores === 'object' ? saved.scores : {},
   wheel: Array.isArray(saved.wheel) ? saved.wheel.filter((p) => typeof p === 'string') : null,
 };

@@ -8,14 +8,23 @@ import { openDialog, toast } from '../dialog.js';
 import { openBoard, scoreRows } from '../scores.js';
 import { chosenWay, wayPicker } from '../ways.js';
 import { packPicker } from '../packs.js';
+import { goalOf, goalPicker, goalText } from '../goal.js';
+import { wheelEditor, wheelLabels } from '../games/spin.js';
+import { secondsPicker } from '../games/round.js';
+import { play } from '../sound.js';
 import { WORDS } from '../content/words.js';
-import { RULES, act, begin, newRoom, publicState, secretState } from './engine.js';
+import { MOVIES } from '../content/movies.js';
+import { RULES, act, begin, clearScores, newRoom, publicState, secretState } from './engine.js';
 import { becomeHost, createRoom, followRoom, isInRoom, joinRoom, leaveRoom, loadRoom, removeMember, roomsWork, saveRoom, sendMove } from './link.js';
 import { VIEWS } from './views.js';
 
 export { roomsWork };
 export const ROOM_GAMES = Object.keys(RULES);
-const WAYS = { imposter: [{ id: 'otherWord' }, { id: 'noWord' }], killer: [{ id: 'wink' }, { id: 'mafia' }] };
+const ways = (...ids) => ids.map((id) => ({ id }));
+const WAYS = { imposter: ways('otherWord', 'noWord'), killer: ways('wink', 'mafia'), spin: ways('bottle', 'wheel'), sound: ways('hear', 'make'), word: ways('allSee', 'oneSees') };
+// Which of the host's settings each game uses.
+const isTimed = ({ game, way }) => ['charades', 'reverse', 'forbidden'].includes(game) || way === 'make';
+const PACKS = { imposter: [WORDS, 'packs'], charades: [WORDS, 'packs'], reverse: [WORDS, 'packs'], word: [WORDS, 'packs'], movie: [MOVIES, 'movies'] };
 const least = ({ game, way }) => (way === 'mafia' ? 5 : RULES[game].least);
 // How long the host may be gone before another phone takes over.
 const PATIENCE = 8000;
@@ -32,6 +41,7 @@ let wanted;
 
 const seated = (members) => Object.entries(members).map(([id, m]) => ({ id, ...m })).sort((a, b) => a.seat - b.seat);
 const amHost = (mine) => mine.view.host === mine.view.me;
+const now = (mine) => Date.now() + mine.view.ahead;
 
 function open(code) {
   if (live?.code === code) return;
@@ -42,7 +52,7 @@ function open(code) {
   const moves = (list) => {
     const fresh = list.filter(({ key }) => !mine.seen.has(key));
     fresh.forEach(({ key }) => mine.seen.add(key));
-    if (fresh.length) change(mine, (room) => fresh.forEach(({ from, move }) => act(room, from, readMove(move), mine.view.host)), fresh.map(({ key }) => key));
+    if (fresh.length) change(mine, (room) => fresh.forEach(({ from, move }) => act(room, from, readMove(move), mine.view.host, now(mine))), fresh.map(({ key }) => key));
   };
   const changed = (view) => {
     if (live !== mine) return;
@@ -98,15 +108,20 @@ async function change(mine, work, used) {
     const room = await mine.room;
     if (live !== mine || !amHost(mine)) return;
     work(room);
+    room.stamp = (room.stamp ?? 0) + 1;
     await saveRoom(mine.code, room, publicState(room), Object.fromEntries(Object.keys(mine.view.members).map((id) => [id, secretState(room, id)])), used);
   } catch {
     // Another phone became the host, so what this one remembers is out of date.
     mine.room = undefined;
   }
 }
-const choose = (mine, game) => change(mine, (room) => { room.pick = { game, way: WAYS[game] && chosenWay(game, WAYS[game]).id }; });
-const start = (mine, pick) => change(mine, (room) => {
-  begin(room, pick.game, seated(mine.view.members).filter((p) => p.online).map(({ id, name, seat }) => ({ id, name, seat })), { way: pick.way });
+// Puts the host's choices for a game where everybody can see them.
+const choose = (mine, game) => change(mine, (room) => {
+  const way = WAYS[game] && chosenWay(game, WAYS[game]).id;
+  room.pick = { game, way, goal: RULES[game].noPoints ? 0 : goalOf(game), ...(isTimed({ game, way }) && { seconds: store.seconds }) };
+});
+const start = (mine, { game, ...options }) => change(mine, (room) => {
+  begin(room, game, seated(mine.view.members).filter((p) => p.online).map(({ id, name, seat }) => ({ id, name, seat })), { ...options, ...(options.way === 'wheel' && store.wheel && wheelLabels().length > 1 && { wheel: wheelLabels() }) });
 });
 
 async function leave(mine) {
@@ -139,7 +154,7 @@ export function homeBar() {
 }
 // On the page of a game that also works in a room: one phone, or everybody on their own.
 export function phonePicker(game) {
-  return el('div', { class: 'tabs', role: 'group', 'aria-label': t('ways') }, el('button', { class: 'btn small', type: 'button', 'aria-pressed': 'true' }, t('onePhone')),
+  return el('div', { class: 'phones', role: 'group', 'aria-label': t('ways') }, el('button', { class: 'btn small', type: 'button', 'aria-pressed': 'true' }, t('onePhone')),
     el('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false', onclick: () => { wanted = game; go(store.room ? `room/${store.room}` : 'make'); } }, t('ownPhones')));
 }
 
@@ -181,12 +196,16 @@ export function roomPage(bar, code, onLeave) {
   // What is on the screen now. Drawing it again would lose what somebody is typing.
   let shown;
   let entry;
+  // The host just tapped another game, so its settings should come into view.
+  let jump = false;
   const put = (key, parts) => {
     if (key === shown) return;
     const moved = shown?.slice(0, 40) !== key.slice(0, 40);
     shown = key;
     page.replaceChildren(...parts().filter(Boolean));
     if (moved) scrollTo(0, 0);
+    else if (jump) page.querySelector('.settings')?.scrollIntoView();
+    jump = false;
   };
   const status = el('div', { class: 'status' });
 
@@ -224,17 +243,25 @@ export function roomPage(bar, code, onLeave) {
       el('main', { class: 'wrap' }, el('h2', { class: 'big in' }, t(here === 1 ? 'onlyYouIn' : 'playersIn', { n: num(here) })),
         el('ul', { class: `people${everyone.length > 6 ? ' many' : ''}` }, everyone.map((p) => el('li', { class: p.online ? '' : 'away' }, playerEmoji(p.seat), el('span', { class: 'big' }, p.name),
           !p.online && el('small', {}, t('away')), !p.online && isHost && button(t('remove'), () => removeMember(code, p.id, p.seat).catch(() => {}), 'small')))),
-        ...(isHost ? hostChoices(mine, pick, here) : [el('p', { class: 'lead center' }, `${t('isHost', { name: members[host]?.name ?? '…' })} ${pick ? t(`${pick.game}How`) : t('hostChooses')}`)]),
+        ...(isHost ? hostChoices(mine, pick, here) : [el('p', { class: 'lead center' }, `${t('isHost', { name: members[host]?.name ?? '…' })} ${pick ? t(`${pick.game}How`) : t('hostChooses')}`),
+          pick && !RULES[pick.game].noPoints && el('p', { class: 'lead center strong' }, goalText(pick.game, pick.goal))]),
         el('div', { class: 'row gap' }, button(t('leaveRoom'), () => (here > 1 ? confirm(t('leaveSure'), t('leaveRoom'), () => leave(mine)) : leave(mine))))),
     ]);
   }
   function hostChoices(mine, pick, here) {
     const few = pick && here < least(pick);
-    return [el('h2', {}, t('chooseGame')),
-      el('div', { class: 'chips', role: 'group', 'aria-label': t('chooseGame') }, ROOM_GAMES.map((name) => el('button', { class: 'btn small', type: 'button', 'aria-pressed': String(name === pick?.game), onclick: () => choose(mine, name) }, t(name)))),
-      pick && el('p', { class: 'lead gap' }, t(`${pick.game}How`)),
-      pick && WAYS[pick.game] && wayPicker(pick.game, WAYS[pick.game], () => choose(mine, pick.game)),
-      pick?.game === 'imposter' && el('details', {}, el('summary', {}, t('packs')), packPicker(WORDS, 'packs')),
+    const again = () => choose(mine, pick.game);
+    const settings = pick && [
+      el('h2', { class: 'big' }, t(pick.game)), el('p', { class: 'lead' }, t(`${pick.game}How`)),
+      WAYS[pick.game] && wayPicker(pick.game, WAYS[pick.game], again),
+      !RULES[pick.game].noPoints && [el('h2', {}, t(pick.game === 'never' ? 'fingers' : 'goal')), goalPicker(pick.game, again)],
+      isTimed(pick) && [el('h2', {}, t('time')), secondsPicker(again)],
+      pick.way === 'wheel' && wheelEditor(() => { shown = 'lobby'.padEnd(40); draw(); }),
+      PACKS[pick.game] && el('details', {}, el('summary', {}, t('packs')), packPicker(...PACKS[pick.game])),
+    ].flat().filter(Boolean);
+    // The chosen game comes first, with everything the host can set. The other games are below it.
+    return [pick && el('div', { class: 'settings' }, settings), el('h2', {}, t(pick ? 'otherGame' : 'chooseGame')),
+      el('div', { class: 'chips', role: 'group', 'aria-label': t('chooseGame') }, ROOM_GAMES.map((name) => el('button', { class: 'btn small', type: 'button', 'aria-pressed': String(name === pick?.game), onclick: () => { jump = true; choose(mine, name); } }, t(name)))),
       el('div', { class: 'sticky' }, few && el('p', { class: 'note' }, t('roomNeeds', { n: num(least(pick)) })),
         el('button', { class: 'btn solid go', type: 'button', disabled: !pick || few, onclick: () => start(mine, pick) }, t('startGame')))];
   }
@@ -244,31 +271,43 @@ export function roomPage(bar, code, onLeave) {
     const { waiting, ...rest } = slot;
     const own = secret?.[name];
     const playing = slot.people.some((p) => p.id === me);
-    // The secret card travels separately. Wait until it belongs to this round.
-    if (playing && own?.round !== slot.round) return;
+    // The secret card travels separately. Wait until both belong together.
+    if (playing && (own?.round !== slot.round || secret.stamp !== state.stamp)) return;
     const isHost = amHost(mine);
     const waitsForMe = waiting.includes(me);
-    const over = ['result', 'over'].includes(slot.phase);
+    const { won } = slot;
+    const over = Boolean(won) || ['result', 'over'].includes(slot.phase);
     const points = state.scores[slot.game] ?? {};
     const rows = () => seated(members).map((p) => ({ name: p.name, i: p.seat, points: points[p.id] ?? 0 })).sort((a, b) => b.points - a.points);
     const who = (id) => slot.people.find((p) => p.id === id);
     const send = (move) => sendMove(code, me, { ...move, slot: name, round: slot.round }).catch(() => toast(t('noConnection')));
-    const board = () => openBoard(rows(), isHost && (() => change(mine, (room) => { delete room.scores[slot.game]; })));
-    const finish = () => change(mine, (room) => { delete room.slots[name]; });
+    const newGame = () => { change(mine, (room) => clearScores(room, slot.game)); start(mine, { game: slot.game, ...slot.options }); };
+    const board = !RULES[slot.game].noPoints && (() => openBoard(rows(), isHost && newGame));
+    const finish = () => change(mine, (room) => { delete room.slots[name]; if (won) clearScores(room, slot.game); });
     const next = isHost
-      ? [over && el('div', { class: 'sticky' }, button(t('playAgain'), () => start(mine, { game: slot.game, way: slot.way }), 'solid go')),
+      ? [over && el('div', { class: 'sticky' }, button(t(won ? 'newGame' : 'playAgain'), won ? newGame : () => start(mine, { game: slot.game, ...slot.options }), 'solid go')),
         el('div', { class: 'row gap' }, button(t('otherGame'), () => (over ? finish() : confirm(t('endSure'), t('endRoundAll'), finish))))]
       : [over && el('p', { class: 'note' }, t('hostNext', { name: members[host]?.name ?? '…' }))];
     // An open mission has its own end button, and its result is closed here.
     const controls = name === 'mission' && !over ? [] : next;
-    put(`${name}${slot.round}${slot.phase} `.padEnd(40) + JSON.stringify([store.lang, rest, own, waitsForMe, isHost, points, Boolean(tabs) && Object.keys(state.slots)]), () => [
+    const ctx = { game: slot, secret: own, me, people: slot.people, who, won, isHost: isHost && !won, waiting: waitsForMe, send, now: () => now(mine),
+      scores: () => el('div', {}, scoreRows(rows()), !won && slot.options.goal > 0 && el('p', { class: 'note' }, goalText(slot.game, slot.options.goal))) };
+    if (won && mine.cheered !== slot.round) { mine.cheered = slot.round; play('end'); }
+    put(`${name}${slot.round}${slot.phase}${Boolean(won)} `.padEnd(40) + JSON.stringify([store.lang, rest, own, waitsForMe, isHost, points, Boolean(tabs) && Object.keys(state.slots)]), () => [
       bar(t(slot.game), board), tabs,
-      el('main', { class: 'wrap' }, ...(playing ? VIEWS[slot.game]({ game: slot, secret: own, me, people: slot.people, who, isHost, waiting: waitsForMe, send, scores: () => scoreRows(rows()) }).filter(Boolean)
+      el('main', { class: 'wrap' }, won && winner(won.map(who)), ...(playing || won ? VIEWS[slot.game](ctx).filter(Boolean)
         : [el('p', { class: 'lead strong' }, t('nextRound'))]), status, ...controls.filter(Boolean)),
     ]);
     const others = waiting.filter((id) => id !== me).map((id) => `${who(id).name}${members[id]?.online ? '' : ` (${t('away')})`}`);
-    status.replaceChildren(...(others.length && !waitsForMe ? [el('p', { class: 'note', role: 'status' }, t('waitingFor', { names: others.join(', ') })),
+    // While a bottle still turns, the name would give the result away.
+    const quiet = ['land', 'dare'].includes(slot.phase);
+    status.replaceChildren(...(others.length && !waitsForMe ? [!quiet && el('p', { class: 'note', role: 'status' }, t('waitingFor', { names: others.join(', ') })),
       isHost && el('div', { class: 'row' }, button(t('goOn'), () => send({ kind: 'goOn' })))].filter(Boolean) : []));
+  }
+
+  function winner(top) {
+    return el('div', { class: 'winner block', role: 'status' }, el('div', { class: 'crowd' }, top.map((p) => playerEmoji(p.seat))),
+      el('h2', { class: 'big' }, top.length === 1 ? t('wins', { name: top[0].name }) : t('tie')), top.length > 1 && el('p', { class: 'lead' }, top.map((p) => p.name).join(', ')));
   }
 
   onLeave(() => { draw = () => {}; });

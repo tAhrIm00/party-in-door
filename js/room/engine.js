@@ -8,23 +8,18 @@ import { WORDS } from '../content/words.js';
 import { QUESTIONS } from '../content/questions.js';
 import { MISSIONS } from '../content/missions.js';
 import { DARES, TRUTHS } from '../content/prompts.js';
+import { missing, pickOne, topVote } from './help.js';
+import { charades, forbidden, lie, reverse, spectrum, spin, word } from './rules-turns.js';
+import { finger, movie, never, sound } from './rules-all.js';
 
-// The player most people voted for, or null when it is a tie or nobody voted.
-export function topVote(votes) {
-  const count = {};
-  for (const id of Object.values(votes)) count[id] = (count[id] ?? 0) + 1;
-  const [first, second] = Object.entries(count).sort((a, b) => b[1] - a[1]);
-  return first && first[1] !== second?.[1] ? first[0] : null;
-}
-const pickOne = (list) => list[randomInt(list.length)];
-const missing = (ids, given) => ids.filter((id) => given[id] === undefined);
-
-// Every game below has:
-//   begin(ids, options): the full, private state of a new round
+// Every game, here and in rules-turns.js and rules-all.js, has:
+//   least: the fewest players
+//   begin(ids, options): the full, private state of a new round. options: { way, goal, seconds, wheel }
 //   move(data, from, move, tools): changes `data`. Returns false when the move is not allowed now.
-//     tools: { ids, isHost, points(id, n) }. A move of kind `goOn` comes from the host when somebody is away.
+//     tools: { ids, isHost, points(id, n), win(ids), now }. A move of kind `goOn` comes from the host when somebody is away.
 //   waiting(data, ids): the players everybody is waiting for
-//   show(data): what every phone sees.  secret(data, id): what only this player sees.
+//   show(data): what every phone sees.  secret(data, id, ids): what only this player sees.
+//   finish(data), if there is one: tidies up when somebody wins in the middle of a round
 function odd({ least, answers, deal }) {
   const finish = (data, { ids, points }) => {
     data.voted = topVote(data.votes);
@@ -118,13 +113,15 @@ const mission = {
     const task = data.tasks[from];
     const open = task?.state === 'open';
     if (data.phase !== 'play') return false;
-    if (move.kind === 'end' && isHost) {
-      Object.values(data.tasks).forEach((one) => { if (one.state === 'open') one.state = 'late'; });
-      data.phase = 'result';
-    } else if (move.kind === 'did' && open) { task.state = 'done'; points(from); }
+    if (move.kind === 'end' && isHost) mission.finish(data);
+    else if (move.kind === 'did' && open) { task.state = 'done'; points(from); }
     else if (move.kind === 'caught' && open && move.id !== from && ids.includes(move.id)) { task.state = 'caught'; points(move.id); }
     else if ((move.kind === 'swap' && open) || (move.kind === 'again' && task && !open)) data.tasks[from] = { ...dealMission(), state: 'open' };
     else return false;
+  },
+  finish(data) {
+    Object.values(data.tasks).forEach((one) => { if (one.state === 'open') one.state = 'late'; });
+    data.phase = 'result';
   },
   show: ({ phase, tasks }) => ({ phase, tasks: Object.fromEntries(Object.entries(tasks).map(([id, task]) => [id, task.state === 'open' ? { state: 'open' } : task])) }),
   secret: ({ tasks }, id) => ({ task: tasks[id] }),
@@ -204,36 +201,57 @@ const killer = {
   },
 };
 
-export const RULES = { truth, imposter, question, number, mission, killer };
+// The order in which the lobby lists them.
+export const RULES = { truth, imposter, question, number, charades, reverse, forbidden, movie, sound, never, lie, spectrum, spin, finger, mission, killer, word };
 
-// The whole room, as kept by the host. A slot holds one running game. `pick` is the { game, way } chosen for the next one.
-export const newRoom = () => ({ round: 0, slots: {}, scores: {} });
+// The whole room, as kept by the host. A slot holds one running game. `pick` is the { game, ...options } chosen for the next one.
+// `stamp` goes up with every change, so a phone can tell when its public and private parts belong together.
+export const newRoom = () => ({ stamp: 0, round: 0, slots: {}, scores: {} });
 
 export function begin(room, game, people, options = {}) {
   const rules = RULES[game];
   room.round += 1;
-  room.slots[rules.slot ?? 'main'] = { game, round: room.round, people, data: rules.begin(people.map((p) => p.id), options) };
+  const data = rules.begin(people.map((p) => p.id), options);
+  room.slots[rules.slot ?? 'main'] = { game, round: room.round, people, options, data };
+  if (rules.tally) room.scores[game] = { ...rules.tally(data) };
+}
+// Forgets the points of one game, so the next round starts from zero.
+export function clearScores(room, game) {
+  delete room.scores[game];
 }
 
+// Moves the host may send for a round they are not part of, because they joined later.
+const HOST_MOVES = ['goOn', 'voteNow', 'end', 'next', 'time'];
+
 // Applies one player's move. Returns false when it changes nothing, such as a late or repeated tap.
-export function act(room, from, move, host) {
+export function act(room, from, move, host, now = Date.now()) {
   const slot = Object.hasOwn(room.slots, move.slot) && room.slots[move.slot];
-  if (!slot || slot.round !== move.round) return false;
-  // A host who joined after the round began does not play in it, but still keeps it moving.
-  if (!slot.people.some((p) => p.id === from) && !(from === host && ['goOn', 'voteNow', 'end'].includes(move.kind))) return false;
-  const scores = room.scores[slot.game] ??= {};
+  if (!slot || slot.round !== move.round || slot.won) return false;
+  if (!slot.people.some((p) => p.id === from) && !(from === host && HOST_MOVES.includes(move.kind))) return false;
+  const { game, data, options } = slot;
+  const rules = RULES[game];
+  const ids = slot.people.map((p) => p.id);
+  const scores = room.scores[game] ??= {};
   const points = (id, n = 1) => { scores[id] = Math.max(0, (scores[id] ?? 0) + n); };
-  return RULES[slot.game].move(slot.data, from, move, { ids: slot.people.map((p) => p.id), isHost: from === host, points }) !== false;
+  const win = (winners) => { slot.won = winners; };
+  if (rules.move(data, from, move, { ids, isHost: from === host, points, win, now }) === false) return false;
+  if (rules.tally) Object.assign(scores, rules.tally(data));
+  else if (options.goal && !rules.noPoints) {
+    const best = Math.max(...ids.map((id) => scores[id] ?? 0));
+    if (best >= options.goal) win(ids.filter((id) => scores[id] === best));
+  }
+  if (slot.won) rules.finish?.(data);
+  return true;
 }
 
 export function publicState(room) {
-  const slots = Object.entries(room.slots).map(([name, { game, round, people, data }]) => {
+  const slots = Object.entries(room.slots).map(([name, { game, round, people, options, data, won }]) => {
     const rules = RULES[game];
-    return [name, { game, round, people, waiting: rules.waiting(data, people.map((p) => p.id)), ...rules.show(data) }];
+    return [name, { game, round, people, options, won, waiting: won ? [] : rules.waiting(data, people.map((p) => p.id)), ...rules.show(data) }];
   });
-  return { round: room.round, pick: room.pick, scores: room.scores, slots: Object.fromEntries(slots) };
+  return { stamp: room.stamp, round: room.round, pick: room.pick, scores: room.scores, slots: Object.fromEntries(slots) };
 }
 export function secretState(room, id) {
   const mine = Object.entries(room.slots).filter(([, slot]) => slot.people.some((p) => p.id === id));
-  return Object.fromEntries(mine.map(([name, { game, round, data }]) => [name, { round, ...RULES[game].secret(data, id) }]));
+  return { stamp: room.stamp, ...Object.fromEntries(mine.map(([name, { game, round, people, data }]) => [name, { round, ...RULES[game].secret(data, id, people.map((p) => p.id)) }])) };
 }

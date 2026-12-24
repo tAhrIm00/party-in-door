@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8080",
-    "site": "rm -rf site && mkdir site && cp -r index.html css fonts js site",
-    "test": "node --test test/logic.test.js test/room.test.js",
+    "site": "rm -rf site && mkdir site && cp -r index.html favicon.svg css fonts js sounds site",
+    "test": "node --test test/logic.test.js test/room.test.js test/turns.test.js",
     "test:browser": "node test/browser.mjs"
   },
   "devDependencies": { "playwright-core": "1.66.1" }

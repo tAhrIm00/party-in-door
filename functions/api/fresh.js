@@ -7,8 +7,8 @@ const MODEL = '@cf/google/gemma-4-26b-a4b-it';
 export const KINDS = { DARE: 'dares', TRUTH: 'truths', NEVER: 'never', MISSION: 'missions' };
 
 export async function onRequestGet({ request, env, waitUntil }) {
-  // One answer for everybody near the same data centre, whatever is typed after the address.
-  const key = new Request(new URL(`/api/fresh?part=${Math.floor(Date.now() / (HOURS * 36e5))}`, request.url));
+  // One answer for everybody near the same data centre, whatever is typed after the address. A new `v` drops the saved answers.
+  const key = new Request(new URL(`/api/fresh?v=2&part=${Math.floor(Date.now() / (HOURS * 36e5))}`, request.url));
   const saved = await caches.default.match(key);
   if (saved) return saved;
   // Anybody who asks while the first answer is being made gets an empty one, so the free allowance is spent once.
@@ -47,9 +47,14 @@ async function trends() {
   // The counts for a day come out about a day later.
   const day = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10).replaceAll('-', '/');
   const lists = await Promise.all([popular(`top/bn.wikipedia/all-access/${day}`, 'bn'), popular(`top-per-country/IN/all-access/${day}`, 'en'), popular(`top/en.wikipedia/all-access/${day}`, 'en')]);
-  const found = await Promise.all(lists.filter((list) => list.length).map(lookUp));
-  return tidyWords(found.flat());
+  const found = await Promise.all(lists.filter((list) => list.length).map(async (list) => (await lookUp(list)).filter((row) => known(row, list[0].lang))));
+  const rows = found.flat();
+  const people = tidyWords(rows.filter((row) => row.kind === 'person')).slice(0, 20);
+  return [...tidyWords(rows.filter((row) => row.kind !== 'person')), ...people];
 }
+
+// How many languages have a page about it says how famous it is. Whoever Bangla readers look up is known here anyway.
+const known = ({ kind, pages }, lang) => lang === 'bn' || pages >= (kind === 'person' ? 45 : 8);
 
 const FILM = 'film';
 const KIND_QUERY = [[FILM, 'Q11424'], ['tv', 'Q5398426'], ['game', 'Q7889']].map(([kind, id]) => `{ ?i wdt:P31/wdt:P279* wd:${id} BIND("${kind}" AS ?k) }`).join(' UNION ');
@@ -60,18 +65,21 @@ const PEOPLE = '{ ?i wdt:P31 wd:Q5 ; wdt:P106 ?o . VALUES ?o { wd:Q33999 wd:Q108
 async function lookUp(list) {
   const links = list.filter(({ title }) => !/["<>\\{}|^`\s]/.test(title)).map(({ lang, title }) => `<https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title)}>`);
   // Only things with a Bangla name too, which also leaves out what few people know.
-  const query = `SELECT DISTINCT ?en ?bn ?k WHERE { VALUES ?a { ${links.join(' ')} } ?a schema:about ?i . ${KIND_QUERY} UNION ${PEOPLE} ?i rdfs:label ?en, ?bn FILTER(LANG(?en) = "en" && LANG(?bn) = "bn") }`;
+  const query = `SELECT DISTINCT ?en ?bn ?k ?n WHERE { VALUES ?a { ${links.join(' ')} } ?a schema:about ?i . ?i wikibase:sitelinks ?n . ${KIND_QUERY} UNION ${PEOPLE} ?i rdfs:label ?en, ?bn FILTER(LANG(?en) = "en" && LANG(?bn) = "bn") }`;
   const response = await fetch('https://query.wikidata.org/sparql', { method: 'POST', body: new URLSearchParams({ query }), headers: { ...HEADERS, accept: 'application/sparql-results+json' } });
   if (!response.ok) throw new Error(`Wikidata said ${response.status}`);
-  return (await response.json()).results.bindings.map((row) => ({ en: row.en.value, bn: row.bn.value, kind: row.k.value }));
+  return (await response.json()).results.bindings.map((row) => ({ en: row.en.value, bn: row.bn.value, kind: row.k.value, pages: Number(row.n?.value) }));
 }
 
 const NOT_FOR_US = /xxx|blue film|bulu film|sex|porn|erotic|nude|ramayan|hanuman|mahabharat|quran|prophet|যৌন|সেক্স|পর্ন/i;
+// "Jailer 3" with a Bangla "2" is a mistake in the source.
+const digits = (text) => text.replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/\D/g, '');
 export function tidyWords(rows) {
   const out = new Map();
   for (const row of rows) {
     const [en, bn] = [row.en, row.bn].map((name) => name.replace(/\s*\(.*?\)\s*/g, ' ').trim());
     if (!en || !/[\u0980-\u09ff]/.test(bn) || en.length > 40 || bn.length > 45 || NOT_FOR_US.test(en + bn)) continue;
+    if (digits(en) && digits(bn) && digits(en) !== digits(bn)) continue;
     if (!out.has(en.toLowerCase())) out.set(en.toLowerCase(), { en, bn, kind: row.kind });
   }
   return [...out.values()].slice(0, 60);
@@ -88,15 +96,21 @@ DARE | Do cricket commentary on whatever the group is doing now | সবাই �
 TRUTH | What is the last lie you told? | শেষ কোন মিথ্যাটা বলেছ?
 NEVER | burnt instant noodles | ইনস্ট্যান্ট নুডলস পুড়িয়ে ফেলিনি
 MISSION | Make someone yawn | কাউকে দিয়ে হাই তোলাও
+MISSION | Get someone to teach you a dance move | কাউকে দিয়ে একটা নাচের স্টেপ শেখাও
 A NEVER line finishes "Never have I ever" in English, and the Bangla finishes "আমি কখনো" and ends in a negative verb such as করিনি or যাইনি.
 A MISSION is a small secret task about getting someone else to say or do something harmless.
 Do not repeat the examples. Under 90 characters each. No numbering, no headings, nothing else.`;
 
+// A few of these go into every request, so that each batch is about something else.
+const THEMES = ['cousins', 'exams', 'a wedding feast', 'group chats', 'power cuts', 'cricket', 'football fans', 'fuchka', 'winter mornings', 'Eid shopping', 'rickshaw rides', 'traffic jams', 'teachers', 'neighbours', 'pets', 'cooking disasters', 'video games',
+  'selfies', 'horror films', 'K-dramas', 'anime', 'old cartoons', 'superheroes', 'aliens', 'robots and AI', 'time travel', 'village visits', 'rainy days', 'mothers’ sayings', 'lost things', 'bad haircuts', 'sleeping late', 'long journeys', 'dreams', 'songs', 'memes'];
+
 async function write(env, words) {
   if (!env.AI) throw new Error('no AI is set up');
+  const themes = [...THEMES].sort(() => Math.random() - 0.5).slice(0, 6).join(', ');
   const now = words.filter((w) => w.kind === FILM || w.kind === 'tv').slice(0, 10).map((w) => w.en).join(', ');
   const result = await env.AI.run(MODEL, {
-    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: `${ASK}${now ? `\nPeople are talking about these films and shows today. Use one or two of them at most: ${now}.` : ''}` }],
+    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: `${ASK}\nMake about half of them about: ${themes}.${now ? `\nPeople are talking about these films and shows today. Use one or two of them at most: ${now}.` : ''}` }],
     max_completion_tokens: 5000, temperature: 1, chat_template_kwargs: { enable_thinking: false },
   });
   const text = result?.choices?.[0]?.message?.content ?? result?.response;
@@ -117,6 +131,7 @@ export function tidyPrompts(text) {
     const list = out[KINDS[kind?.replace(/[^A-Z]/g, '')]];
     if (!list || !en || !bn || more || en.length > 120 || bn.length > 130) continue;
     if (/[\u0980-\u09ff]/.test(en) || !/[\u0980-\u09ff]/.test(bn) || /[<>{}]|https?:/.test(line)) continue;
+    if (/আপনি|আপনার|হতেন/.test(bn)) continue;
     const said = `${en} ${bn} `;
     if (WORST.test(said) || ((list === out.dares || list === out.missions) && UNSAFE.test(said))) continue;
     if (list === out.never && !/নি[।.!]?$/.test(bn)) continue;

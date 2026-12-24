@@ -15,6 +15,7 @@ DARE | No Bangla here | No Bangla here
 TRUTH | What is the best excuse you ever made? | তোমার বানানো সেরা অজুহাত কোনটা?
 TRUTH | Who did you last kiss? | শেষ কাকে চুমু দিয়েছ?
 NEVER | Never have I ever lost a sock. | আমি কখনো মোজা হারাইনি।
+TRUTH | What would you be? | আপনি কী হতেন?
 NEVER | lost a shoe | জুতা হারিয়েছি
 MISSION | Make someone say “wow” twice | কাউকে দিয়ে দুবার “ওয়াও” বলাও
 Here are your prompts!`;
@@ -28,7 +29,7 @@ test('AI lines are kept only when they are complete, bilingual and safe', () => 
 });
 
 test('popular names lose their brackets, repeats and adult titles', () => {
-  const rows = [['Dune', 'ডিউন (চলচ্চিত্র)'], ['Dune (film)', 'ডিউন'], ['xXx', 'এক্স এক্স এক্স'], ['Blue Film', 'ব্লু ফিল্ম'], ['Only English', 'Only English']];
+  const rows = [['Dune', 'ডিউন (চলচ্চিত্র)'], ['Dune (film)', 'ডিউন'], ['xXx', 'এক্স এক্স এক্স'], ['Blue Film', 'ব্লু ফিল্ম'], ['Only English', 'Only English'], ['Jailer 3', 'জেলার ২']];
   assert.deepEqual(tidyWords(rows.map(([en, bn]) => ({ en, bn, kind: 'film' }))), [{ en: 'Dune', bn: 'ডিউন', kind: 'film' }]);
 });
 
@@ -58,8 +59,9 @@ function world({ ai, online = true }) {
   globalThis.fetch = async (url) => {
     if (!online) throw new Error('offline');
     calls++;
+    if (String(url).includes('top/bn.')) return Response.json({ items: [{ articles: [] }] });
     if (String(url).includes('pageviews')) return Response.json({ items: [{ articles: [{ article: 'Dune', project: 'en.wikipedia' }, { article: 'Dune' }] }] });
-    return Response.json({ results: { bindings: [{ en: { value: 'Dune: Part Three' }, bn: { value: 'ডিউন: পার্ট থ্রি' }, k: { value: 'film' } }] } });
+    return Response.json({ results: { bindings: [{ en: { value: 'Dune: Part Three' }, bn: { value: 'ডিউন: পার্ট থ্রি' }, k: { value: 'film' }, n: { value: '40' } }, { en: { value: 'Little Known' }, bn: { value: 'অচেনা' }, k: { value: 'person' }, n: { value: '3' } }] } });
   };
   const ask = async () => { const jobs = []; const r = await onRequestGet({ request: new Request('https://x.test/api/fresh?anything'), env: ai ? { AI: { run: ai } } : {}, waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs); return r.json(); };
   return { ask, calls: () => calls };
@@ -73,6 +75,7 @@ test('the server answers once and then from its cache', async () => {
   await ask();
   const full = await first;
   assert.equal(full.words[0].en, 'Dune: Part Three');
+  assert.equal(full.words.length, 1, 'nobody would know the other one');
   assert.equal(full.dares.length, 2);
   const before = calls();
   assert.deepEqual(await ask(), full);

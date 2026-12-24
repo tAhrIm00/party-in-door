@@ -15,9 +15,6 @@ export function el(tag, props = {}, ...children) {
 }
 
 const ICONS = {
-  finger: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18', 'M12 7.500a4.500 4.500 0 1 0 0 9a4.500 4.500 0 1 0 0-9'],
-  truth: ['M13 3L5 14h6l-1 7 9-12h-6z'],
-  spin: ['M10 3h4v5l2 3v10H8V11l2-3z'],
   back: ['M15 5l-7 7 7 7'],
 };
 

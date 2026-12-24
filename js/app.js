@@ -7,6 +7,10 @@ import { spin } from './games/spin.js';
 import { charades, reverse, forbidden } from './games/round.js';
 import { movie } from './games/movie.js';
 import { word } from './games/word.js';
+import { imposter, question } from './games/odd.js';
+import { number } from './games/number.js';
+import { mission } from './games/mission.js';
+import { killer } from './games/killer.js';
 import { playerEmoji } from './emoji.js';
 import { openScores } from './scores.js';
 
@@ -21,6 +25,11 @@ const GAMES = [
   { id: 'guess-the-movie', key: 'movie', color: 'orange', screen: movie, scores: true },
   { id: 'random-word', key: 'word', color: 'blue', screen: word },
   { id: 'spin', key: 'spin', color: 'yellow', screen: spin, scores: true },
+  { id: 'imposter', key: 'imposter', color: 'green', screen: imposter, scores: true },
+  { id: 'odd-question-out', key: 'question', color: 'orange', screen: question, scores: true },
+  { id: 'number-on-your-head', key: 'number', color: 'blue', screen: number, scores: true },
+  { id: 'secret-mission', key: 'mission', color: 'orange', screen: mission, scores: true },
+  { id: 'find-the-killer', key: 'killer', color: 'green', screen: killer, scores: true },
 ];
 
 const root = document.getElementById('app');
@@ -40,8 +49,8 @@ function bar(title, scoreKey) {
     el('h1', { tabindex: -1 }, title),
     scoreKey && el('button', { class: 'btn small trophy', type: 'button', 'aria-label': t('scores'), onclick: () => openScores(scoreKey, { addPlayers, rerender: render }) }, icon('scores', 24)), langButton());
 }
-function needPlayers() {
-  return el('main', { class: 'wrap' }, el('div', { class: 'card' }, el('p', { class: 'big' }, t('needTwo')),
+function needPlayers(least = 2) {
+  return el('main', { class: 'wrap' }, el('div', { class: 'card' }, el('p', { class: 'big' }, t('needPlayers', { n: num(least) })),
     el('div', { class: 'row' }, el('button', { class: 'btn solid', type: 'button', onclick: addPlayers }, t('addPlayers')))));
 }
 
@@ -80,7 +89,7 @@ function render() {
   const id = location.hash.slice(1);
   const game = GAMES.find((g) => g.id === id);
   if (game) {
-    const parts = game.screen({ onLeave: (fn) => leave.push(fn), needPlayers, rerender: render });
+    const parts = game.screen({ onLeave: (fn) => leave.push(fn), needPlayers, addPlayers, rerender: render });
     root.replaceChildren(el('div', { class: game.fill ? `fill c-${game.color}` : '' }, bar(t(game.key), game.scores && game.key), ...parts.filter(Boolean)));
   } else root.replaceChildren(id === 'players' ? players() : home());
 }

@@ -175,6 +175,25 @@ h2 { font-size: 22px; font-weight: 700; line-height: 1.25; margin: 26px 0 12px; 
   .round .row { margin-top: 2px; } .round .row .btn { min-height: 56px; }
 }
 
+/* Secret games: one phone goes around */
+.step { font-size: 20px; font-weight: 600; }
+.secret { flex: 1; min-height: 0; overflow: auto; width: 100%; max-width: 620px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 4px; text-align: center; }
+.secret > :first-child { margin-top: auto; } .secret > :last-child { margin-bottom: auto; }
+.secret > .emoji { width: min(46vw, 30vh, 260px); height: auto; }
+.secret > .big { font-size: clamp(46px, 14vw, 92px); overflow-wrap: anywhere; max-width: 100%; }
+.big.ask-big, .secret > .big.ask-big { font-size: clamp(32px, 9vw, 52px); }
+.secret .kind { font-size: 22px; font-weight: 600; } .strong { font-weight: 700; } .lead.strong { margin-bottom: 12px; }
+.secret .who-list { width: 100%; } .secret .answer { width: 100%; }
+.answer input { width: 100%; min-height: 60px; padding: 6px 16px; border: 3px solid var(--navy); border-radius: 14px; background: var(--white); color: var(--navy); font-size: 22px; }
+.slide { display: flex; align-items: center; gap: 12px; width: 100%; } .slide input { flex: 1; height: 56px; accent-color: var(--navy); }
+.slide .btn { width: 60px; padding: 0; font-size: 30px; }
+.said { flex: 1; font-size: 18px; } .said > span { display: block; overflow-wrap: anywhere; } .said .big { font-size: 28px; }
+.scores.gap { margin: 26px 0; } .scores .said { padding: 8px 0; }
+.reveal { margin: 20px 0; } .reveal dt { font-weight: 600; } .reveal dd { margin: 0 0 14px; font-size: 32px; overflow-wrap: anywhere; }
+.board { list-style: none; margin: 18px 0; } .board button { width: 100%; min-height: 72px; display: flex; align-items: center; gap: 14px; text-align: left; border: 0; border-bottom: 2px solid #10214f26; background: transparent; padding: 8px 0; }
+.board .emoji { width: 52px; height: 52px; } .board .out { opacity: .55; }
+.stack { display: grid; gap: 10px; }
+
 /* Points */
 .trophy { width: 48px; padding: 0; display: grid; place-items: center; }
 .sheet {
@@ -196,7 +215,7 @@ h2 { font-size: 22px; font-weight: 700; line-height: 1.25; margin: 26px 0 12px; 
 .who-list button { border: 0; border-radius: 14px; background: transparent; padding: 8px 4px; font-size: 22px; }
 .who-list .emoji { width: 64px; height: 64px; margin: 0 auto 6px; } .who-list span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast {
-  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 10; padding: 12px 22px; border-radius: 14px;
+  position: fixed; left: 50%; bottom: 104px; transform: translateX(-50%); z-index: 10; padding: 12px 22px; border-radius: 14px;
   background: var(--navy); color: var(--white); font-size: 20px; font-weight: 700; text-align: center; width: max-content; max-width: calc(100% - 32px); pointer-events: none;
 }
 

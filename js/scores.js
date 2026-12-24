@@ -55,7 +55,7 @@ export function openScores(game, { addPlayers, rerender }) {
   }
 }
 
-// Asks which player did it, then calls `done` with the name, or with nothing for nobody.
-export function peopleButtons(done) {
-  return el('div', { class: 'who-list' }, store.players.map((name, i) => el('button', { type: 'button', onclick: () => done(name) }, playerEmoji(i), el('span', { class: 'big' }, name))));
+// Asks for one player, then calls `done` with the name and the player number. `only` limits who can be chosen.
+export function peopleButtons(done, only = () => true) {
+  return el('div', { class: 'who-list' }, store.players.map((name, i) => only(i) && el('button', { type: 'button', onclick: () => done(name, i) }, playerEmoji(i), el('span', { class: 'big' }, name))));
 }

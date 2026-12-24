@@ -2,7 +2,7 @@
 
 Party games for a group sharing one screen, in English and Bangla. Browser version first. Android and iPhone come later. The name is a working title.
 
-Playable now: finger picker, truth or dare, charades, reverse charades, forbidden words, guess the movie, random word, and spin (a bottle, or a wheel you write yourself). Each game keeps its own points, except random word.
+Playable now: finger picker, truth or dare, charades, reverse charades, forbidden words, guess the movie, random word, spin (a bottle, or a wheel you write yourself), imposter, odd question out, number on your head, secret mission, and find the killer (wink murder or mafia). Each game keeps its own points, except random word.
 
 ## Run it
 
@@ -24,6 +24,8 @@ There is no build step. Start a local server and open http://localhost:8080
 - `js/games/`: one file per game. `round.js` runs the three timed word games
 - `js/content/words.js`, `forbidden.js`, `movies.js`: the word packs, banned words and emoji film clues
 - `js/packs.js`: choosing packs and dealing from them
+- `js/secret.js`: passing one phone around so each player sees a private card. `js/games/odd.js` runs imposter and odd question out
+- `js/ways.js`: choosing between two ways to play a game
 - `js/scores.js`: points and the winner screen
 - `js/tilt.js`: nodding for got it or pass when charades is played with the phone on a forehead. Browsers block this inside another site's frame, so the buttons always work too
 - `js/content/prompts.js`: truths, dares and the starter wheel, in both languages

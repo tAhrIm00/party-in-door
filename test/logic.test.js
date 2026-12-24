@@ -5,6 +5,10 @@ import { DARES, TRUTHS, WHEEL } from '../js/content/prompts.js';
 import { WORDS } from '../js/content/words.js';
 import { FORBIDDEN } from '../js/content/forbidden.js';
 import { MOVIES } from '../js/content/movies.js';
+import { QUESTIONS, IDEAS } from '../js/content/questions.js';
+import { MISSIONS } from '../js/content/missions.js';
+import { dealRoles, winningSide } from '../js/games/killer.js';
+import { numberPoints } from '../js/games/number.js';
 import { addPoints, standings, winners } from '../js/scores.js';
 import { tiltReader } from '../js/tilt.js';
 import { allText } from '../js/i18n.js';
@@ -106,4 +110,31 @@ test('nodding down means got it, up means pass, once per nod, in any rotation', 
     assert.equal(read(...upright), null);
     assert.equal(read(...up), 'pass');
   }
+});
+
+test('questions, ideas and missions exist in both languages without repeats', () => {
+  const bangla = /[\u0980-\u09ff]/;
+  for (const list of [QUESTIONS.flat(), IDEAS, MISSIONS]) {
+    for (const lang of ['en', 'bn']) assert.equal(new Set(list.map((x) => x[lang])).size, list.length);
+    for (const x of list) assert.match(x.bn, bangla, x.en);
+  }
+  for (const pair of QUESTIONS) assert.equal(pair.length, 2);
+});
+
+test('mafia deals one doctor, one detective and a mafia that starts outnumbered', () => {
+  for (let n = 5; n <= 12; n++) {
+    const roles = dealRoles(n);
+    const count = (role) => roles.filter((r) => r === role).length;
+    assert.equal(roles.length, n);
+    assert.deepEqual([count('mafia'), count('doctor'), count('detective')], [n < 7 ? 1 : n < 10 ? 2 : 3, 1, 1]);
+    assert.equal(winningSide(roles, []), null);
+  }
+  const roles = ['mafia', 'doctor', 'detective', 'villager', 'villager'];
+  assert.equal(winningSide(roles, [0]), 'village');
+  assert.equal(winningSide(roles, [1, 2]), null);
+  assert.equal(winningSide(roles, [1, 2, 3]), 'mafia');
+});
+
+test('closer number guesses are worth more', () => {
+  assert.deepEqual([50, 55, 45, 56, 65, 66, 1].map((guess) => numberPoints(50, guess)), [3, 2, 2, 1, 1, 0, 0]);
 });

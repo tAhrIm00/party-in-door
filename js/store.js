@@ -18,6 +18,7 @@ export const store = {
   movies: ids(saved.movies, ['hollywood', 'bollywood', 'bangla', 'animated']),
   seconds: [60, 90, 120].includes(saved.seconds) ? saved.seconds : 60,
   ways: saved.ways && typeof saved.ways === 'object' ? saved.ways : {},
+  missions: saved.missions && typeof saved.missions === 'object' ? saved.missions : {},
   scores: saved.scores && typeof saved.scores === 'object' ? saved.scores : {},
   wheel: Array.isArray(saved.wheel) ? saved.wheel.filter((p) => typeof p === 'string') : null,
 };

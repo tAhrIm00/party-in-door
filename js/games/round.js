@@ -6,6 +6,7 @@ import { playerEmoji } from '../emoji.js';
 import { openDialog } from '../dialog.js';
 import { addPoints, keepsScore, scoreList } from '../scores.js';
 import { packDealer, packPicker } from '../packs.js';
+import { chosenWay, wayPicker } from '../ways.js';
 import { askForTilt, watchTilt } from '../tilt.js';
 import { play } from '../sound.js';
 import { WORDS } from '../content/words.js';
@@ -15,7 +16,7 @@ const LENGTHS = [60, 90, 120];
 const FLASH_MS = 650;
 
 // Makes the text as big as its box allows.
-function fit(node) {
+export function fit(node) {
   const box = node.parentElement;
   let size = Math.min(170, box.clientHeight * 0.6);
   do node.style.fontSize = `${size}px`; while ((node.scrollWidth > box.clientWidth || node.scrollHeight > box.clientHeight) && (size *= 0.92) > 20);
@@ -23,12 +24,11 @@ function fit(node) {
 
 // One timed round: a word at a time, with buttons for got it and pass.
 //   banned: shows the words that may not be said, and a button for slips
-//   ways: ways to play, which the group picks from when there are two. `id` starts the names of its texts
+//   ways: ways to play, which the group picks from when there are two
 //     actor: names the friend who acts each word, who also earns a point
 //     tilt: the phone may be on a forehead, so nodding works too
 function timedGame({ key, color, deal, picksPacks, banned, ways = [{ id: key }] }) {
   let turn = 0;
-  const chosen = () => ways.find(({ id }) => id === store.ways[key]) ?? ways[0];
 
   return ({ onLeave, rerender }) => {
     const people = store.players;
@@ -39,11 +39,10 @@ function timedGame({ key, color, deal, picksPacks, banned, ways = [{ id: key }] 
     onLeave(() => stop());
 
     function setup() {
-      const way = chosen();
-      const wayButtons = ways.length > 1 && ways.map(({ id }) => el('button', { class: 'btn small', type: 'button', 'aria-pressed': String(id === way.id), onclick: () => { store.ways[key] = id; save(); setup(); } }, t(`${id}Way`)));
+      const way = chosenWay(key, ways);
       const lengths = LENGTHS.map((s) => el('button', { class: 'btn small', type: 'button', 'aria-pressed': String(store.seconds === s), onclick: () => { store.seconds = s; save(); setup(); } }, t('seconds', { n: num(s) })));
       main.replaceChildren(...[
-        wayButtons && el('div', { class: 'chips ways', role: 'group', 'aria-label': t('ways') }, wayButtons),
+        ways.length > 1 && wayPicker(key, ways, setup),
         scoring && el('div', { class: 'turn' }, playerEmoji(turn), el('p', {}, t(`${way.id}Turn`)), el('p', { class: 'big' }, people[turn]),
           el('button', { class: 'btn small', type: 'button', onclick: () => { turn = (turn + 1) % people.length; setup(); } }, t('someoneElse'))),
         el('p', { class: 'lead' }, t(`${way.id}Rules`)),
@@ -54,7 +53,7 @@ function timedGame({ key, color, deal, picksPacks, banned, ways = [{ id: key }] 
     }
 
     function start() {
-      const { id, actor, tilt } = chosen();
+      const { id, actor, tilt } = chosenWay(key, ways);
       if (tilt) askForTilt();
       const answers = [];
       const others = people.map((_, i) => i).filter((i) => i !== turn);

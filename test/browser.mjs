@@ -6,6 +6,7 @@ import { extname, join, normalize } from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { wordGames } from './words.mjs';
+import { secretGames } from './secret.mjs';
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 const root = new URL('..', import.meta.url).pathname;
@@ -182,7 +183,8 @@ async function firstGames({ context, page, shot, size, lang, width, height, touc
     await shot('bottle-12');
 }
 
-const jobs = Object.keys(SIZES).flatMap((size) => ['en', 'bn'].flatMap((lang) => [firstGames, wordGames].map((flow) => run(flow, size, lang))));
+// ONLY=secretGames runs just that part.
+const jobs = Object.keys(SIZES).flatMap((size) => ['en', 'bn'].flatMap((lang) => [firstGames, wordGames, secretGames].filter((flow) => !process.env.ONLY || flow.name === process.env.ONLY).map((flow) => run(flow, size, lang))));
 await Promise.all(jobs);
 await browser.close();
 server.close();

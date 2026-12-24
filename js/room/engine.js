@@ -91,7 +91,7 @@ const truth = {
     const next = () => { data.turn = (data.turn + 1) % ids.length; data.phase = 'pick'; delete data.card; };
     if (move.kind === 'goOn' && isHost) next();
     else if (!mine) return false;
-    else if (data.phase === 'pick' && prompts[move.what]) Object.assign(data, { phase: 'card', what: move.what, card: prompts[move.what]() });
+    else if (data.phase === 'pick' && ['T', 'D'].includes(move.what)) Object.assign(data, { phase: 'card', what: move.what, card: prompts[move.what]() });
     else if (data.phase !== 'card') return false;
     else if (move.kind === 'another') data.card = prompts[data.what]();
     else if (move.kind === 'did') { points(from); next(); }

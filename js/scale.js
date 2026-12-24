@@ -9,7 +9,7 @@ export function scaleLine(scale, { target, marks = [] } = {}) {
   const zone = (off, points) => el('span', { class: `zone z${points}`, style: `left:${Math.max(0, target - off)}%;right:${Math.max(0, 100 - target - off)}%` });
   const [from, to] = scale[store.lang];
   return el('div', { class: 'scale' },
-    marks.length > 0 && el('div', { class: 'marks' }, marks.map(({ seat, n }, i) => el('span', { style: `left:${n}%;--row:${i % 3}` }, playerEmoji(seat)))),
+    marks.length > 0 && el('div', { class: 'marks' }, marks.map(({ seat, n }, i) => el('span', { style: `left:${Number(n)}%;--row:${i % 3}` }, playerEmoji(seat)))),
     el('div', { class: 'track' }, target !== undefined && [zone(18, 1), zone(10, 2), zone(4, 3)]),
     el('div', { class: 'ends big' }, el('span', {}, from), el('span', {}, to)));
 }

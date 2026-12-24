@@ -1,0 +1,7 @@
+# Sent with every page by Cloudflare Pages. A new outside address that the app talks to has to be added to connect-src.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://www.gstatic.com/firebasejs/ https://*.firebaseio.com; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self' https://*.firebaseio.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src https://*.firebaseio.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()

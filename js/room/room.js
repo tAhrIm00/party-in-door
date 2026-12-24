@@ -52,7 +52,7 @@ function open(code) {
   const moves = (list) => {
     const fresh = list.filter(({ key }) => !mine.seen.has(key));
     fresh.forEach(({ key }) => mine.seen.add(key));
-    if (fresh.length) change(mine, (room) => fresh.forEach(({ from, move }) => act(room, from, readMove(move), mine.view.host, now(mine))), fresh.map(({ key }) => key));
+    if (fresh.length) change(mine, (room) => fresh.forEach(({ from, move }) => tryMove(room, from, move, mine)), fresh.map(({ key }) => key));
   };
   const changed = (view) => {
     if (live !== mine) return;
@@ -81,8 +81,13 @@ function forget() {
   store.room = '';
   save();
 }
-function readMove(text) {
-  try { return JSON.parse(text) ?? {}; } catch { return {}; }
+// A move that makes no sense is skipped, so one player cannot stop the game for everybody.
+function tryMove(room, from, text, mine) {
+  const before = structuredClone(room);
+  try { act(room, from, JSON.parse(text) ?? {}, mine.view.host, now(mine)); } catch {
+    for (const key of Object.keys(room)) delete room[key];
+    Object.assign(room, before);
+  }
 }
 
 // A sleeping phone drops out of the room, so the screen stays on while this page can be seen.

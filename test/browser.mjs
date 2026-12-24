@@ -17,6 +17,8 @@ const headers = Object.fromEntries((await readFile(join(root, '_headers'), 'utf8
 headers['Content-Security-Policy'] = headers['Content-Security-Policy'].replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*")
   .replace('frame-src', 'frame-src http://127.0.0.1:*').replace("script-src 'self'", "script-src 'self' http://127.0.0.1:*");
 const server = http.createServer(async (req, res) => {
+  // What functions/api/fresh.js gives on Cloudflare.
+  if (req.url === '/api/fresh') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ words: [{ en: 'A new film', bn: 'নতুন সিনেমা' }], dares: [], truths: [], never: [], missions: [] })); return; }
   const path = normalize(new URL(req.url, 'http://x').pathname).replace(/^\/$/, '/index.html');
   try {
     const body = await readFile(join(root, path));

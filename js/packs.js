@@ -9,7 +9,7 @@ export function packDealer(packs, setting) {
   let deal;
   return () => {
     const chosen = store[setting].filter((id) => packs[id]);
-    if (key !== chosen.join()) { key = chosen.join(); deal = createDeck((chosen.length ? chosen : Object.keys(packs)).flatMap((id) => packs[id])); }
+    if (key !== chosen.join()) { key = chosen.join(); deal = createDeck(() => (chosen.length ? chosen : Object.keys(packs)).flatMap((id) => packs[id])); }
     return deal();
   };
 }

@@ -15,15 +15,22 @@ export function shuffle(items) {
   return out;
 }
 
-// Deals every item once before any repeats, and never the same item twice in a row.
+// Deals every item once before any repeats, and never the same item twice in a row. `items` is a list, or a function
+// that gives one. Items that arrived from the internet are marked `fresh` and come up early, about one card in four.
 export function createDeck(items) {
+  const list = typeof items === 'function' ? items : () => items;
   let pile = [];
+  let known;
   let last;
+  const slipIn = (fresh) => { for (const item of shuffle(fresh)) pile.splice(pile.length - randomInt(Math.min(pile.length, fresh.length * 4) + 1), 0, item); };
   return () => {
+    const now = list();
     if (!pile.length) {
-      pile = shuffle(items);
+      pile = shuffle(now.filter((item) => !item.fresh));
+      slipIn(now.filter((item) => item.fresh));
       if (pile.length > 1 && pile.at(-1) === last) pile.unshift(pile.pop());
-    }
+    } else if (now.length > known.size) slipIn(now.filter((item) => item.fresh && !known.has(item)));
+    if (now.length !== known?.size) known = new Set(now);
     last = pile.pop();
     return last;
   };

@@ -10,13 +10,17 @@ function load() {
 
 const ids = (value, start) => (Array.isArray(value) && value.length && value.every((id) => typeof id === 'string') ? value : start);
 
+const START = ['actions', 'animals', 'jobs', 'cartoons', 'things', 'trending'];
+
 const saved = load();
 export const store = {
   lang: saved.lang === 'bn' ? 'bn' : 'en',
   players: Array.isArray(saved.players) ? saved.players.filter((p) => typeof p === 'string').slice(0, MAX_PLAYERS) : [],
   me: typeof saved.me === 'string' ? saved.me : '',
   room: typeof saved.room === 'string' ? saved.room : '',
-  packs: ids(saved.packs, ['actions', 'animals', 'jobs', 'cartoons']),
+  // Everybody starts with the trending pack, also those who chose their packs before there was one.
+  packs: saved.news ? ids(saved.packs, START) : [...new Set([...ids(saved.packs, START), 'trending'])],
+  news: true,
   movies: ids(saved.movies, ['hollywood', 'bollywood', 'bangla', 'animated']),
   seconds: [60, 90, 120].includes(saved.seconds) ? saved.seconds : 60,
   ways: saved.ways && typeof saved.ways === 'object' ? saved.ways : {},

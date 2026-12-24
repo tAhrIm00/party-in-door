@@ -1,0 +1,8 @@
+# The website on Cloudflare Pages: `npm run site` fills the site folder, and functions/ runs on Cloudflare.
+name = "partyindoor"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "./site"
+
+# The free AI that writes new prompts. On the free plan it stops at its daily allowance and never costs money.
+[ai]
+binding = "AI"

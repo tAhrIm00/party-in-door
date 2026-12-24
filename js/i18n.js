@@ -94,7 +94,7 @@ const TEXT = {
     scores: 'Scores', point: '{n} point', points: '{n} points', gotPoint: '{name} gets a point', noPoints: 'No points yet.', scoreNeeds: 'Add at least 2 players to keep score.',
     endGame: 'End the game', keepPlaying: 'Keep playing', newGame: 'New game', wins: '{name} wins!', tie: 'It’s a tie!',
     pack_actions: 'Actions', pack_animals: 'Animals', pack_food: 'Food', pack_jobs: 'Jobs', pack_places: 'Places', pack_hollywood: 'Hollywood', pack_bollywood: 'Bollywood', pack_bangla: 'Bangla movies',
-    pack_tv: 'TV shows', pack_cartoons: 'Cartoons', pack_anime: 'Anime', pack_celebrities: 'Celebrities', pack_songs: 'Songs', pack_internet: 'Internet', pack_animated: 'Animated',
+    pack_tv: 'TV shows', pack_cartoons: 'Cartoons', pack_anime: 'Anime', pack_celebrities: 'Celebrities', pack_songs: 'Songs', pack_internet: 'Internet', pack_animated: 'Animated', pack_things: 'Things at home', pack_trending: 'Trending',
   },
   bn: {
     other: 'English', back: 'গেমের তালিকায় ফিরে যাও', players: 'খেলোয়াড়', addPlayers: 'খেলোয়াড় যোগ করো',
@@ -189,7 +189,7 @@ const TEXT = {
     scores: 'পয়েন্ট', point: '{n} পয়েন্ট', points: '{n} পয়েন্ট', gotPoint: '{name} এক পয়েন্ট পেল', noPoints: 'এখনও কেউ পয়েন্ট পায়নি।', scoreNeeds: 'পয়েন্ট রাখতে অন্তত ২ জনের নাম দাও।',
     endGame: 'খেলা শেষ', keepPlaying: 'খেলা চলুক', newGame: 'নতুন খেলা', wins: '{name} জিতেছে!', tie: 'সমান সমান!',
     pack_actions: 'কাজকর্ম', pack_animals: 'প্রাণী', pack_food: 'খাবার', pack_jobs: 'পেশা', pack_places: 'জায়গা', pack_hollywood: 'হলিউড', pack_bollywood: 'বলিউড', pack_bangla: 'বাংলা সিনেমা',
-    pack_tv: 'টিভি শো', pack_cartoons: 'কার্টুন', pack_anime: 'অ্যানিমে', pack_celebrities: 'তারকা', pack_songs: 'গান', pack_internet: 'ইন্টারনেট', pack_animated: 'অ্যানিমেশন',
+    pack_tv: 'টিভি শো', pack_cartoons: 'কার্টুন', pack_anime: 'অ্যানিমে', pack_celebrities: 'তারকা', pack_songs: 'গান', pack_internet: 'ইন্টারনেট', pack_animated: 'অ্যানিমেশন', pack_things: 'ঘরের জিনিস', pack_trending: 'ট্রেন্ডিং',
   },
 };
 

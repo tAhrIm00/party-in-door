@@ -52,6 +52,13 @@ To test rooms, start the emulators in one terminal and point the browser test at
 - `js/emoji.js`: the emojis, and each player's colour and emoji
 - `css/app.css`: the card deck style
 
+## New content
+
+- Saved content is in `js/content/`, one list per game, each line in English and Bangla. To add something, add a line. `npm test` finds repeats and missing translations. Seasonal and trending words go in the `trending` pack of `words.js`.
+- Live content comes from `functions/api/fresh.js`, which runs on Cloudflare. Every six hours it reads what is popular on Wikipedia (names from Wikidata, CC0) and asks a free AI (Gemma 4 on Workers AI) for new truths, dares, missions and never have I ever lines. `js/fresh.js` mixes them into the games. It sends nothing about the players.
+- AI lines pass a word filter for unsafe topics, but nobody reads them first.
+- On the free plan the AI stops at 10,000 neurons a day and costs nothing. The games then use the saved content.
+
 ## Rules for the look
 
 Emojis stand for people only. Objects such as cards, the bottle and the wheel have none. The film clues are the one exception, because the emojis are the puzzle.

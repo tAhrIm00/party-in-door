@@ -17,6 +17,7 @@ import { spectrum } from './games/spectrum.js';
 import { sound } from './games/sound.js';
 import { playerEmoji } from './emoji.js';
 import { goalButton, keepsScore, openScores, watchGoal } from './scores.js';
+import { loadFresh } from './fresh.js';
 import { ROOM_GAMES, entryPage, homeBar, phonePicker, roomPage, roomsWork } from './room/room.js';
 
 // To add a game: write js/games/<name>.js, add its texts to i18n.js, and list it here.
@@ -120,3 +121,4 @@ addEventListener('hashchange', () => {
   root.querySelector('h1').focus({ preventScroll: true });
 });
 render();
+loadFresh();

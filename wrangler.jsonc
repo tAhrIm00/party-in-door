@@ -1,6 +1,0 @@
-// Cloudflare publishes the files in this folder as they are. There is no build step.
-{
-  "name": "partyindoor",
-  "compatibility_date": "2026-12-22",
-  "assets": { "directory": "." }
-}

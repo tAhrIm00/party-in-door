@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8080",
+    "site": "rm -rf site && mkdir site && cp -r index.html css fonts js site",
     "test": "node --test test/logic.test.js test/room.test.js",
     "test:browser": "node test/browser.mjs"
   },

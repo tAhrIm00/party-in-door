@@ -9,3 +9,4 @@ wrangler.jsonc
 firebase.json
 database.rules.json
 *-debug.log
+site

@@ -8,7 +8,7 @@ export const KINDS = { DARE: 'dares', TRUTH: 'truths', NEVER: 'never', MISSION: 
 
 export async function onRequestGet({ request, env, waitUntil }) {
   // One answer for everybody near the same data centre, whatever is typed after the address. A new `v` drops the saved answers.
-  const key = new Request(new URL(`/api/fresh?v=2&part=${Math.floor(Date.now() / (HOURS * 36e5))}`, request.url));
+  const key = new Request(new URL(`/api/fresh?v=3&part=${Math.floor(Date.now() / (HOURS * 36e5))}`, request.url));
   const saved = await caches.default.match(key);
   if (saved) return saved;
   // Anybody who asks while the first answer is being made gets an empty one, so the free allowance is spent once.
@@ -62,8 +62,11 @@ const KIND_QUERY = [[FILM, 'Q11424'], ['tv', 'Q5398426'], ['game', 'Q7889']].map
 const PEOPLE = '{ ?i wdt:P31 wd:Q5 ; wdt:P106 ?o . VALUES ?o { wd:Q33999 wd:Q10800557 wd:Q10798782 wd:Q177220 wd:Q937857 wd:Q12299841 wd:Q17125263 wd:Q10833314 } BIND("person" AS ?k) '
   + 'MINUS { ?i wdt:P570 ?d } MINUS { ?i wdt:P106 wd:Q82955 } MINUS { ?i wdt:P106 wd:Q488111 } }';
 
+// Wikidata writes these signs as they are, and an address has to match letter for letter.
+const address = (title) => encodeURIComponent(title).replace(/%(3A|2C|3B|40|24|2F)/g, decodeURIComponent);
+
 async function lookUp(list) {
-  const links = list.filter(({ title }) => !/["<>\\{}|^`\s]/.test(title)).map(({ lang, title }) => `<https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title)}>`);
+  const links = list.filter(({ title }) => !/["<>\\{}|^`\s]/.test(title)).map(({ lang, title }) => `<https://${lang}.wikipedia.org/wiki/${address(title)}>`);
   // Only things with a Bangla name too, which also leaves out what few people know.
   const query = `SELECT DISTINCT ?en ?bn ?k ?n WHERE { VALUES ?a { ${links.join(' ')} } ?a schema:about ?i . ?i wikibase:sitelinks ?n . ${KIND_QUERY} UNION ${PEOPLE} ?i rdfs:label ?en, ?bn FILTER(LANG(?en) = "en" && LANG(?bn) = "bn") }`;
   const response = await fetch('https://query.wikidata.org/sparql', { method: 'POST', body: new URLSearchParams({ query }), headers: { ...HEADERS, accept: 'application/sparql-results+json' } });
@@ -74,12 +77,13 @@ async function lookUp(list) {
 const NOT_FOR_US = /xxx|blue film|bulu film|sex|porn|erotic|nude|ramayan|hanuman|mahabharat|quran|prophet|যৌন|সেক্স|পর্ন/i;
 // "Jailer 3" with a Bangla "2" is a mistake in the source.
 const digits = (text) => text.replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/\D/g, '');
+const wrongNumber = (en, bn) => Boolean(digits(en) && digits(bn)) && digits(en) !== digits(bn);
 export function tidyWords(rows) {
   const out = new Map();
   for (const row of rows) {
     const [en, bn] = [row.en, row.bn].map((name) => name.replace(/\s*\(.*?\)\s*/g, ' ').trim());
     if (!en || !/[\u0980-\u09ff]/.test(bn) || en.length > 40 || bn.length > 45 || NOT_FOR_US.test(en + bn)) continue;
-    if (digits(en) && digits(bn) && digits(en) !== digits(bn)) continue;
+    if (wrongNumber(en, bn)) continue;
     if (!out.has(en.toLowerCase())) out.set(en.toLowerCase(), { en, bn, kind: row.kind });
   }
   return [...out.values()].slice(0, 60);
@@ -131,7 +135,7 @@ export function tidyPrompts(text) {
     const list = out[KINDS[kind?.replace(/[^A-Z]/g, '')]];
     if (!list || !en || !bn || more || en.length > 120 || bn.length > 130) continue;
     if (/[\u0980-\u09ff]/.test(en) || !/[\u0980-\u09ff]/.test(bn) || /[<>{}]|https?:/.test(line)) continue;
-    if (/আপনি|আপনার|হতেন/.test(bn)) continue;
+    if (/আপনি|আপনার|হতেন/.test(bn) || wrongNumber(en, bn)) continue;
     const said = `${en} ${bn} `;
     if (WORST.test(said) || ((list === out.dares || list === out.missions) && UNSAFE.test(said))) continue;
     if (list === out.never && !/নি[।.!]?$/.test(bn)) continue;

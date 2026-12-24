@@ -8,6 +8,7 @@ import { onRequestGet, tidyPrompts, tidyWords } from '../functions/api/fresh.js'
 
 const TEXT = `DARE | Do cricket commentary for a sleeping cat | ঘুমন্ত বিড়াল নিয়ে ক্রিকেটের ধারাভাষ্য দাও
 **DARE** | Give a great speech to the alphabet | বর্ণমালার সামনে দারুণ একটা বক্তৃতা দাও
+DARE | Talk like you are from the year 3000 | ২০০০ সালের মানুষের মতো কথা বলো
 DARE | Jump off the sofa | সোফা থেকে লাফ দাও
 DARE | Hold your breath for a minute | এক মিনিট দম বন্ধ রাখো
 DARE | <b>Dance</b> | নাচো
@@ -56,11 +57,12 @@ function world({ ai, online = true }) {
   const cache = new Map();
   let calls = 0;
   globalThis.caches = { default: { match: async (r) => cache.get(r.url)?.clone(), put: async (r, response) => { cache.set(r.url, response); } } };
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, init) => {
     if (!online) throw new Error('offline');
     calls++;
     if (String(url).includes('top/bn.')) return Response.json({ items: [{ articles: [] }] });
-    if (String(url).includes('pageviews')) return Response.json({ items: [{ articles: [{ article: 'Dune', project: 'en.wikipedia' }, { article: 'Dune' }] }] });
+    if (String(url).includes('pageviews')) return Response.json({ items: [{ articles: [{ article: 'Dune:_Part_Three', project: 'en.wikipedia' }, { article: 'Dune' }] }] });
+    assert.match(init.body.get('query'), /wiki\/(Dune|Dune:_Part_Three)>/);
     return Response.json({ results: { bindings: [{ en: { value: 'Dune: Part Three' }, bn: { value: 'ডিউন: পার্ট থ্রি' }, k: { value: 'film' }, n: { value: '40' } }, { en: { value: 'Little Known' }, bn: { value: 'অচেনা' }, k: { value: 'person' }, n: { value: '3' } }] } });
   };
   const ask = async () => { const jobs = []; const r = await onRequestGet({ request: new Request('https://x.test/api/fresh?anything'), env: ai ? { AI: { run: ai } } : {}, waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs); return r.json(); };

@@ -108,9 +108,12 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
     const id = (name) => Object.keys(members).find((k) => members[k].name === name);
     const attempt = async (work) => { try { await work(); return 'allowed'; } catch { return 'denied'; } };
     const at = (path) => lib.ref(db, `rooms/${room}/${path}`);
-    return [await attempt(() => lib.get(at(`secret/${id('Rafi')}`))), await attempt(() => lib.get(at('private'))), await attempt(() => lib.get(at('moves'))),
+    const tries = [await attempt(() => lib.get(at(`secret/${id('Rafi')}`))), await attempt(() => lib.get(at('private'))), await attempt(() => lib.get(at('moves'))),
       await attempt(() => lib.set(at('host'), id('Nila'))), await attempt(() => lib.set(at('state'), '{}')), await attempt(() => lib.set(at(`members/${id('Sami')}/name`), 'x')),
       await attempt(() => lib.set(at('seats/1'), null).then(() => lib.set(at('seats/0'), id('Nila')))), await attempt(() => lib.push(at('moves'), { from: id('Sami'), move: '{}' })), await attempt(() => lib.get(at(`secret/${id('Nila')}`)))];
+    // One of those tries gave up Nila's own place, so take it back.
+    await lib.set(at('seats/1'), id('Nila'));
+    return tries;
   }, code);
   assert.deepEqual(spy, [...Array(8).fill('denied'), 'allowed'], label);
 
@@ -165,9 +168,20 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
   await host.press('startGame');
   await cards();
   await shot('room-mission');
+  // Somebody leaves in the middle of a round and the others play on. Coming back shows that round again.
+  const jamil = by('Jamil');
+  await jamil.page.click(`.tabs button:text-is("${jamil.say.room}")`);
+  await jamil.press('leaveRoom', 'main');
+  await jamil.press('leaveRoom', '.sheet');
+  await jamil.page.waitForSelector('.deck');
   await by('Sami').press('didMission');
+  await jamil.press('joinRoom');
+  await jamil.page.fill('#code', code);
+  await jamil.press('joinRoom', 'main');
+  await jamil.press('didMission');
   await page.click(`.tabs button:text-is("${host.say.room}")`);
   await page.click(`.chips button:text-is("${host.say.truth}")`);
+  await page.waitForSelector(`.chips [aria-pressed=true]:text-is("${host.say.truth}")`);
   await host.press('startGame');
   await page.waitForSelector('.pick');
   await shot('room-truth');

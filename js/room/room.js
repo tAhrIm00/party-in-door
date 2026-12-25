@@ -28,6 +28,8 @@ const PACKS = { imposter: [WORDS, 'packs'], charades: [WORDS, 'packs'], reverse:
 const least = ({ game, way }) => (way === 'mafia' ? 5 : RULES[game].least);
 // How long the host may be gone before another phone takes over.
 const PATIENCE = 8000;
+// How long a phone may say that it is connecting before it offers to try again.
+const SLOW_MS = 8000;
 
 const button = (text, onclick, style = '') => el('button', { class: `btn ${style}`, type: 'button', onclick }, text);
 const go = (hash) => { location.hash = hash; };
@@ -60,6 +62,7 @@ function open(code) {
     if (!view.host || !view.members[view.me]) { forget(); toast(t('roomClosed')); draw(); return; }
     if (!amHost(mine)) mine.room = undefined;
     chooseWanted(mine);
+    greet(mine);
     watchHost(mine);
     draw();
   };
@@ -70,6 +73,13 @@ function chooseWanted(mine) {
   if (!wanted || !mine.view) return;
   if (amHost(mine)) choose(mine, wanted);
   wanted = undefined;
+}
+// Host only. Somebody who left in the middle of a round and came back missed what was sent, so everybody gets it again.
+function greet(mine) {
+  const before = mine.known;
+  mine.known = amHost(mine) ? Object.keys(mine.view.members) : undefined;
+  const playing = Object.values(mine.view.state?.slots ?? {}).flatMap((slot) => slot.people.map((p) => p.id));
+  if (mine.known?.some((id) => playing.includes(id) && !before?.includes(id))) change(mine, () => {});
 }
 function close() {
   live?.stop?.();
@@ -163,6 +173,12 @@ export function phonePicker(game) {
     el('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false', onclick: () => { wanted = game; go(store.room ? `room/${store.room}` : 'make'); } }, t('ownPhones')));
 }
 
+// After a while without a connection, says so and offers a fresh start instead of waiting forever.
+function slowHelp() {
+  const help = el('div', { role: 'status' });
+  setTimeout(() => help.replaceChildren(el('p', { class: 'lead' }, t('slowConnection')), el('div', { class: 'row' }, button(t('tryAgain'), () => location.reload(), 'solid'))), SLOW_MS);
+  return help;
+}
 // Asks for a name, and for the code unless this phone makes the room.
 export function entryPage(bar, making, code = '') {
   const name = el('input', { id: 'my-name', maxlength: MAX_NAME, autocomplete: 'off', value: store.me, enterkeyhint: 'done' });
@@ -179,6 +195,8 @@ export function entryPage(bar, making, code = '') {
     save();
     send.disabled = true;
     note.textContent = t('connecting');
+    const help = slowHelp();
+    note.after(help);
     try {
       const made = making ? await createRoom(me) : typed;
       const outcome = making ? 'in' : await joinRoom(typed, me);
@@ -189,6 +207,7 @@ export function entryPage(bar, making, code = '') {
       }
       note.textContent = t(outcome);
     } catch { note.textContent = t('noConnection'); }
+    help.remove();
     send.disabled = false;
   };
   return el('div', {}, bar(t(making ? 'makeRoom' : 'joinRoom')), el('main', { class: 'wrap' }, el('form', { class: 'entry', onsubmit: submit },
@@ -213,11 +232,12 @@ export function roomPage(bar, code, onLeave) {
     jump = false;
   };
   const status = el('div', { class: 'status' });
+  const wait = () => put('wait', () => [bar(t('room')), el('main', { class: 'wrap' }, el('p', { class: 'lead' }, t('connecting')), slowHelp())]);
 
   draw = () => {
     if (live?.code !== code) { if (entry) put('entry', () => [entryPage(bar, false, code)]); return; }
     entry = true;
-    if (!live.view) { put('wait', () => [bar(t('room')), el('main', { class: 'wrap' }, el('p', { class: 'lead' }, t('connecting')))]); return; }
+    if (!live.view) { wait(); return; }
     const mine = live;
     const { view } = mine;
     const slots = view.state?.slots ?? {};
@@ -283,7 +303,7 @@ export function roomPage(bar, code, onLeave) {
     const own = secret?.[name];
     const playing = slot.people.some((p) => p.id === me);
     // The secret card travels separately. Wait until both belong together.
-    if (playing && (own?.round !== slot.round || secret.stamp !== state.stamp)) return;
+    if (playing && (own?.round !== slot.round || secret.stamp !== state.stamp)) { if (!shown) wait(); return; }
     const isHost = amHost(mine);
     const waitsForMe = waiting.includes(me);
     const { won } = slot;
@@ -323,7 +343,7 @@ export function roomPage(bar, code, onLeave) {
 
   onLeave(() => { draw = () => {}; });
   if (live?.code !== code) {
-    put('wait', () => [bar(t('room')), el('main', { class: 'wrap' }, el('p', { class: 'lead' }, t('connecting')))]);
+    wait();
     isInRoom(code).catch(() => false).then((inside) => {
       if (!page.isConnected) return;
       if (inside) open(code);

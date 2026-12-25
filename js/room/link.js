@@ -16,12 +16,21 @@ let db;
 let api;
 let opening;
 
+// Firebase remembers the address of the exact server a phone used last time, and that it once failed to connect. Coming back later,
+// it can then try over and over in a way that no longer works. Starting without those notes always uses the main address.
+function forgetServer() {
+  try { Object.keys(localStorage).filter((key) => /^firebase:(host:|previous_websocket_failure)/.test(key)).forEach((key) => localStorage.removeItem(key)); } catch { /* Nothing is remembered then. */ }
+}
+
 // Signs in without an account. The browser remembers who it is, so a reload comes back as the same player.
 function connect() {
   opening ??= (async () => {
     const [{ initializeApp }, auth, database] = await Promise.all(['app', 'auth', 'database'].map((part) => import(`${SDK}firebase-${part}.js`)));
     const app = initializeApp(CONFIG);
-    const login = auth.getAuth(app);
+    // Not getAuth, because on phones that first loads Google's sign-in window, which this app never opens.
+    const login = auth.initializeAuth(app, { persistence: [auth.indexedDBLocalPersistence, auth.browserLocalPersistence] });
+    forgetServer();
+    database.forceWebSockets();
     db = database.getDatabase(app);
     api = database;
     if (CONFIG.practice) {

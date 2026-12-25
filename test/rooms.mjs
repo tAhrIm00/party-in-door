@@ -228,13 +228,38 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
   await now.page.waitForSelector('.crowd');
   await shot('room-mafia-over');
 
-  // Wink murder: the killer is accused by name.
+  // Wink murder that ends with a wrong accusation. Quitting and coming back then still shows the end.
+  await now.press('otherGame');
+  await now.page.click(`.ways button:text-is("${now.say.winkWay}")`);
+  await now.press('startGame');
+  const first = await cards();
+  const safe = phones.filter((p, i) => first[i] !== p.say.killerRole);
+  for (const one of safe.slice(0, 3)) { await one.press('accuse'); await one.tap(safe[3].name, '.sheet'); await one.see('youAreOut').catch(() => one.page.waitForSelector('.crowd', { timeout: 1000 })); }
+  await each((one) => one.page.waitForSelector('.crowd'));
+  await safe[0].page.reload();
+  await safe[0].page.waitForSelector('.crowd');
+
+  // Wink murder: the killer kills somebody through the app, and is then accused by name.
   await now.press('otherGame');
   await now.page.click(`.ways button:text-is("${now.say.winkWay}")`);
   await now.press('startGame');
   const roles = await cards();
   const killer = phones.find((p, i) => roles[i] === p.say.killerRole);
-  const hunter = phones.find((p) => p !== killer);
+  const [victim, hunter] = phones.filter((p) => p !== killer);
+  assert.equal(await hunter.page.locator(`button:text-is("${hunter.say.wink}")`).count(), 0, 'only the killer has the button');
+  const see = (one, name) => one.page.screenshot({ path: `test/shots/${size}-${lang}-room-wink-${name}.png` });
+  await see(killer, 'killer');
+  await killer.press('wink');
+  await see(killer, 'pick');
+  await killer.tap(victim.name, '.sheet');
+  await victim.see('dieQuietly');
+  await see(victim, 'dead');
+  await killer.page.waitForSelector('.wink .btn:disabled');
+  await see(killer, 'waits');
+  assert.equal(await hunter.page.locator('.turn').count(), 0, 'the others do not know yet');
+  await hunter.see('winkedNews');
+  await victim.see('youWereKilled');
+  await see(hunter, 'news');
   await hunter.press('accuse');
   await hunter.tap(killer.name, '.sheet');
   await each((one) => one.page.waitForSelector('.crowd'));

@@ -127,6 +127,9 @@ const mission = {
   secret: ({ tasks }, id) => ({ task: tasks[id] }),
 };
 
+// A wink puts somebody out only after a moment, so nobody can tell who just used their phone. Then the killer has to wait for the next one.
+const DIE_MS = 5000;
+const NEXT_WINK_MS = 20000;
 const killer = {
   least: 4,
   begin(ids, { way }) {
@@ -138,23 +141,36 @@ const killer = {
     return phase === 'night' ? missing(inside, picks) : phase === 'day' ? missing(inside, votes) : [];
   },
   move(data, from, move, tools) {
-    const { ids, isHost, points } = tools;
+    const { ids, isHost, points, now } = tools;
     const { roles, out } = data;
     const isIn = (id) => ids.includes(id) && !out.includes(id);
     const end = (side, scorers, n) => { scorers.forEach((id) => points(id, n)); Object.assign(data, { phase: 'over', side, scorers }); };
     const skip = move.kind === 'goOn' && isHost;
     if (data.phase === 'wink') {
-      if (!isIn(from)) return false;
       const theKiller = ids.find((id) => roles[id] === 'killer');
-      if (move.kind === 'accuse' && isIn(move.id) && move.id !== from) {
-        if (move.id === theKiller) return void end('village', [from], 2);
-        data.news = { kind: 'wrong', id: from };
-      } else if (move.kind === 'out') data.news = null;
-      else return false;
-      out.push(from);
-      if (from === theKiller) end('village', []);
-      else if (ids.length - out.length <= 2) end('mafia', [theKiller], 2);
-      return undefined;
+      const leave = (id, kind) => {
+        data.news = { kind, id };
+        out.push(id);
+        if (id === data.winked?.id) data.winked = null;
+        if (id === theKiller) end('village', []);
+        else if (ids.length - out.length <= 2) end('mafia', [theKiller], 2);
+      };
+      // Any move that comes in after the moment is over brings the news along.
+      const died = data.winked && now >= data.winked.at;
+      if (died) leave(data.winked.id, 'winked');
+      const played = () => {
+        if (data.phase !== 'wink' || !isIn(from) || from === data.winked?.id) return false;
+        if (move.kind === 'wink') {
+          if (from !== theKiller || !isIn(move.id) || move.id === from || data.winked || now < (data.nextWink ?? 0)) return false;
+          data.winked = { id: move.id, at: now + DIE_MS };
+          data.nextWink = now + NEXT_WINK_MS;
+        } else if (move.kind === 'accuse' && isIn(move.id) && move.id !== from) {
+          if (move.id === theKiller) end('village', [from], 2);
+          else leave(from, 'wrong');
+        } else return false;
+        return true;
+      };
+      return played() || died ? undefined : false;
     }
     const checkEnd = () => {
       const inside = ids.filter(isIn);
@@ -195,9 +211,11 @@ const killer = {
     const known = phase === 'over' ? roles : way === 'mafia' ? Object.fromEntries(out.map((id) => [id, roles[id]])) : {};
     return { way, phase, night, out, news, known, side, scorers };
   },
-  secret({ roles, picks, notes }, id) {
+  secret({ phase, roles, picks, notes, winked, nextWink }, id) {
     const friends = roles[id] === 'mafia' ? Object.keys(roles).filter((other) => other !== id && roles[other] === 'mafia') : [];
-    return { role: roles[id], picked: picks[id], friends, friendPicks: Object.fromEntries(friends.filter((f) => picks[f]).map((f) => [f, picks[f]])), note: notes[id] };
+    return { role: roles[id], picked: picks[id], friends, friendPicks: Object.fromEntries(friends.filter((f) => picks[f]).map((f) => [f, picks[f]])), note: notes[id],
+      // Only the killer and the player who got the wink know about it.
+      ...(phase === 'wink' && (roles[id] === 'killer' || winked?.id === id) && { winked, nextWink: roles[id] === 'killer' ? nextWink : undefined }) };
   },
 };
 

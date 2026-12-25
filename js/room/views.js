@@ -9,7 +9,7 @@ import { t, num } from '../i18n.js';
 import { playerEmoji } from '../emoji.js';
 import { openDialog } from '../dialog.js';
 import { faceButtons, pointsText } from '../scores.js';
-import { big, button, except, face, go, lead, myCard, say } from './parts.js';
+import { big, button, except, face, go, lead, myCard, say, whileShown } from './parts.js';
 import { charades, forbidden, lie, reverse, spectrum, spin, word } from './views-turns.js';
 import { finger, movie, never, sound } from './views-all.js';
 
@@ -92,15 +92,37 @@ function mission({ game, secret, me, people, isHost, send, scores }) {
     isHost && game.phase === 'play' && el('div', { class: 'row gap' }, button(t('endMissions'), () => send({ kind: 'end' })))];
 }
 
+// Tells the host when the moment after a wink is over. The killer's phone and the phone that got the wink both do this.
+function tellWhenOver(node, { secret, now, send }) {
+  let asked = 0;
+  whileShown(node, () => { if (secret.winked && now() >= secret.winked.at && now() > asked + 2000) { asked = now(); send({ kind: 'time' }); } });
+}
+// Inside the killer's own card, so that a closed card looks the same on every phone.
+function winkButton(ctx, inside) {
+  const { me, who, secret, send, now } = ctx;
+  const pick = () => {
+    const dialog = openDialog('sheet', el('h2', { class: 'big' }, t('winkAtWhom')), faceButtons(except(inside, me), (p) => { dialog.close(); send({ kind: 'wink', id: p.id }); }),
+      el('div', { class: 'row' }, button(t('close'), () => dialog.close())));
+  };
+  const wink = button(t('wink'), pick, 'solid');
+  const box = el('div', { class: 'wink' }, secret.winked && el('p', { class: 'strong' }, t('youWinked', { name: who(secret.winked.id).name })), el('div', { class: 'row' }, wink));
+  whileShown(wink, () => {
+    const seconds = Math.max(0, Math.ceil(((secret.nextWink ?? 0) - now()) / 1000));
+    wink.disabled = seconds > 0;
+    const text = seconds ? t('winkAgain', { n: num(seconds) }) : t('wink');
+    if (wink.textContent !== text) wink.textContent = text;
+  });
+  return box;
+}
+// The phone that got the wink shakes once in each round.
+let shaken;
+function killed({ game, me, who }, note) {
+  if (shaken !== game.round) { shaken = game.round; navigator.vibrate?.(300); }
+  return face(who(me), lead(t('gotWink'), 'strong'), lead(t(note)));
+}
+
 function killer(ctx) {
   const { game, secret, me, people, who, waiting, send, scores } = ctx;
-  const inside = except(people, ...game.out);
-  const amOut = game.out.includes(me);
-  const role = myCard(game.round, t('justYou'), t(`${secret.role}Role`), secret.friends.length ? t('partners', { names: secret.friends.map((id) => who(id).name).join(', ') }) : t(`${secret.role}${game.way === 'mafia' ? 'About' : 'Job'}`));
-  const outList = game.out.length > 0 && el('p', { class: 'note' }, t('outSoFar', { names: game.out.map((id) => who(id).name).join(', ') }));
-  const youAreOut = amOut && lead(t('youAreOut'), 'strong');
-  const news = game.news && (game.news.id ? face(who(game.news.id), lead(t(`${game.news.kind}News`), 'strong'), game.known[game.news.id] && lead(t(`${game.known[game.news.id]}Was`))) : lead(t(`${game.news.kind}News`), 'strong'));
-
   if (game.phase === 'over') {
     const wink = game.way !== 'mafia';
     const bad = people.filter((p) => ['killer', 'mafia'].includes(game.known[p.id]));
@@ -108,12 +130,23 @@ function killer(ctx) {
       lead(wink ? t(game.side === 'mafia' ? 'killerWon' : game.scorers.length ? 'killerCaught' : 'killerSlipped', { name: who(game.scorers[0])?.name }) : t(`${game.side}Won`), 'strong'),
       !wink && el('ul', { class: 'answers' }, people.map((p) => el('li', {}, el('span', {}, p.name), el('span', {}, t(`${game.known[p.id]}Role`))))), scores()];
   }
+  const inside = except(people, ...game.out);
+  const amOut = game.out.includes(me);
+  const about = secret.friends.length ? t('partners', { names: secret.friends.map((id) => who(id).name).join(', ') }) : t(`${secret.role}${game.way === 'mafia' ? 'About' : 'RoomJob'}`);
+  const role = myCard(game.round, t('justYou'), t(`${secret.role}Role`), about, secret.role === 'killer' && !amOut ? () => winkButton(ctx, inside) : undefined);
+  const outList = game.out.length > 0 && el('p', { class: 'note' }, t('outSoFar', { names: game.out.map((id) => who(id).name).join(', ') }));
+  const byWink = game.news?.kind === 'winked' && game.news.id === me;
+  const youAreOut = amOut && !byWink && lead(t('youAreOut'), 'strong');
+  const news = byWink ? killed(ctx, 'youWereKilled') : game.news && (game.news.id ? face(who(game.news.id), lead(t(`${game.news.kind}News`), 'strong'), game.known[game.news.id] && lead(t(`${game.known[game.news.id]}Was`))) : lead(t(`${game.news.kind}News`), 'strong'));
+
   if (game.phase === 'wink') {
+    if (secret.winked?.id === me) { const node = killed(ctx, 'dieQuietly'); tellWhenOver(node, ctx); return [node]; }
+    if (secret.winked) tellWhenOver(role, ctx);
     const accuse = () => {
       const dialog = openDialog('sheet', el('h2', { class: 'big' }, t('whoIsKiller', { name: who(me).name })), faceButtons(except(inside, me), (p) => { dialog.close(); send({ kind: 'accuse', id: p.id }); }),
         el('div', { class: 'row' }, button(t('close'), () => dialog.close())));
     };
-    return [news, youAreOut || role, outList, !amOut && el('div', { class: 'row gap' }, button(t('iAmOut'), () => send({ kind: 'out' })), button(t('accuse'), accuse, 'solid'))];
+    return [news, youAreOut || role, outList, !amOut && el('div', { class: 'row gap' }, button(t('accuse'), accuse, 'solid'))];
   }
   if (game.phase === 'night') {
     const title = big(t('nightNumber', { n: num(game.night) }), 'ask-big');

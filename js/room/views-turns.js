@@ -10,13 +10,7 @@ import { scaleLine, scaleSlider } from '../scale.js';
 import { SPIN_MS, bottleScene, turnTo, wheelScene } from '../games/spin.js';
 import { WHEEL } from '../content/prompts.js';
 import { TOPICS } from '../content/ideas.js';
-import { big, button, face, go, lead, say } from './parts.js';
-
-// Runs `tick` a few times a second for as long as `node` is on the page.
-function whileShown(node, tick) {
-  const timer = setInterval(() => { if (node.isConnected) tick(); else clearInterval(timer); }, 200);
-  tick();
-}
+import { big, button, face, go, lead, say, whileShown } from './parts.js';
 
 // Charades, reverse charades, forbidden words and making sounds. `id` starts the names of their texts.
 export const timed = (id) => ({ game, secret, me, people, who, waiting, send, scores, now, won }) => {

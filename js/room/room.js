@@ -15,7 +15,7 @@ import { play } from '../sound.js';
 import { WORDS } from '../content/words.js';
 import { MOVIES } from '../content/movies.js';
 import { RULES, act, begin, clearScores, newRoom, publicState, secretState } from './engine.js';
-import { CODE_LENGTH, becomeHost, createRoom, followRoom, isInRoom, joinRoom, leaveRoom, loadRoom, lockRoom, removeMember, roomsWork, saveRoom, sendMove } from './link.js';
+import { CODE_LENGTH, becomeHost, createRoom, followRoom, isInRoom, joinRoom, leaveRoom, leaveUnseen, loadRoom, lockRoom, removeMember, roomsWork, saveRoom, sendMove } from './link.js';
 import { VIEWS } from './views.js';
 
 export { roomsWork };
@@ -145,6 +145,13 @@ async function leave(mine) {
   go('games');
   await leaveRoom(mine.code, me, { members, host }).catch(() => {});
 }
+// Works even while this phone cannot connect. The room hears about it as soon as it can.
+function leaveNow(code) {
+  if (live?.code === code && live.view) { leave(live); return; }
+  forget();
+  go('games');
+  leaveUnseen(code).catch(() => {});
+}
 
 function confirm(text, yes, done) {
   const dialog = openDialog('sheet', el('p', { class: 'big' }, text), el('div', { class: 'row' },
@@ -176,7 +183,7 @@ export function phonePicker(game) {
 // After a while without a connection, says so and offers a fresh start instead of waiting forever.
 function slowHelp() {
   const help = el('div', { role: 'status' });
-  setTimeout(() => help.replaceChildren(el('p', { class: 'lead' }, t('slowConnection')), el('div', { class: 'row' }, button(t('tryAgain'), () => location.reload(), 'solid'))), SLOW_MS);
+  setTimeout(() => help.replaceChildren(el('p', { class: 'lead' }, t('slowConnection')), el('div', { class: 'row gap' }, button(t('tryAgain'), () => location.reload(), 'solid'))), SLOW_MS);
   return help;
 }
 // Asks for a name, and for the code unless this phone makes the room.
@@ -232,7 +239,7 @@ export function roomPage(bar, code, onLeave) {
     jump = false;
   };
   const status = el('div', { class: 'status' });
-  const wait = () => put('wait', () => [bar(t('room')), el('main', { class: 'wrap' }, el('p', { class: 'lead' }, t('connecting')), slowHelp())]);
+  const wait = () => put('wait', () => [bar(t('room')), el('main', { class: 'wrap' }, el('p', { class: 'lead' }, t('connecting')), slowHelp(), el('div', { class: 'row gap' }, button(t('leaveRoom'), () => leaveNow(code))))]);
 
   draw = () => {
     if (live?.code !== code) { if (entry) put('entry', () => [entryPage(bar, false, code)]); return; }
@@ -255,6 +262,13 @@ export function roomPage(bar, code, onLeave) {
     page.dataset.note = t('noConnection');
   };
 
+  // A mistake in one game must not leave anybody stuck in the room.
+  function drawGame(name, ctx) {
+    try { return VIEWS[name](ctx).filter(Boolean); } catch (error) {
+      console.error(error);
+      return [el('p', { class: 'lead' }, t('gameBroke')), el('div', { class: 'row gap' }, button(t('leaveRoom'), () => leaveNow(code)))];
+    }
+  }
   function lobby(mine, tabs) {
     const { members, host, me, state, locked } = mine.view;
     const isHost = amHost(mine);
@@ -326,7 +340,7 @@ export function roomPage(bar, code, onLeave) {
     if (won && mine.cheered !== slot.round) { mine.cheered = slot.round; play('end'); }
     put(`${name}${slot.round}${slot.phase}${Boolean(won)} `.padEnd(40) + JSON.stringify([store.lang, rest, own, waitsForMe, isHost, points, Boolean(tabs) && Object.keys(state.slots)]), () => [
       bar(t(slot.game), board), tabs,
-      el('main', { class: 'wrap' }, won && winner(won.map(who)), ...(playing || won ? VIEWS[slot.game](ctx).filter(Boolean)
+      el('main', { class: 'wrap' }, won && winner(won.map(who)), ...(playing || won ? drawGame(slot.game, ctx)
         : [el('p', { class: 'lead strong' }, t('nextRound'))]), status, ...controls.filter(Boolean)),
     ]);
     const others = waiting.filter((id) => id !== me).map((id) => `${who(id).name}${members[id]?.online ? '' : ` (${t('away')})`}`);

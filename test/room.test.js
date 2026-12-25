@@ -107,6 +107,38 @@ test('wink murder: a wrong accusation puts you out, the right one ends it', () =
   assert.equal(g.points()[ids.indexOf(two)], 2);
 });
 
+test('wink murder: the killer kills through the app, one player at a time', () => {
+  const g = play('killer', 'wink');
+  const bad = ids.find((id) => g.mine(id).role === 'killer');
+  const [one, two, three, four] = ids.filter((id) => id !== bad);
+  let time = 1000;
+  const move = (from, kind, id) => act(g.room, from, { slot: g.name, round: g.room.slots.main.round, kind, id }, 'a', time);
+  assert.equal(move(one, 'wink', two), false, 'only the killer can wink');
+  assert.equal(move(bad, 'wink', bad), false);
+  const before = JSON.stringify(g.seen());
+  assert.equal(move(bad, 'wink', one), true);
+  assert.equal(JSON.stringify(g.seen()), before, 'nobody else can tell that somebody got a wink');
+  assert.deepEqual([one, bad].map((id) => g.mine(id).winked.id), [one, one]);
+  assert.deepEqual([two, three, four].map((id) => g.mine(id).winked), [undefined, undefined, undefined]);
+  assert.equal(g.mine(one).nextWink, undefined);
+  assert.equal(move(one, 'accuse', bad), false, 'the dead do not talk');
+  assert.equal(move(one, 'time'), false, 'too early');
+  time += 5000;
+  assert.equal(move(one, 'time'), true);
+  assert.deepEqual([g.seen().out, g.seen().news], [[one], { kind: 'winked', id: one }]);
+  assert.ok(!JSON.stringify(g.seen().known).includes(bad));
+  assert.equal(move(bad, 'wink', two), false, 'the killer has to wait');
+  time += 15000;
+  assert.equal(move(bad, 'wink', one), false, 'already out');
+  move(bad, 'wink', two);
+  // An accusation after the moment is over brings the news along, even when it comes from somebody who may not accuse.
+  time += 5000;
+  assert.equal(move(two, 'accuse', bad), true);
+  assert.deepEqual(g.seen().out, [one, two]);
+  move(three, 'accuse', four);
+  assert.deepEqual([g.seen().phase, g.seen().side, g.points()[ids.indexOf(bad)]], ['over', 'mafia', 2]);
+});
+
 test('mafia: nights and days run until one side wins', () => {
   const g = play('killer', 'mafia');
   const by = Object.fromEntries(ids.map((id) => [g.mine(id).role, id]));

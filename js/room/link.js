@@ -149,6 +149,12 @@ export async function removeMember(code, id, seat) {
   await api.set(at(`${code}/members/${id}`), null);
   await api.set(at(`${code}/seats/${seat}`), null);
 }
+// For a phone that never got to see the room. Waits until there is a connection.
+export async function leaveUnseen(code) {
+  const me = await connect();
+  const [members, host] = await Promise.all([read(`${code}/members`), read(`${code}/host`)]);
+  if (members?.[me]) await leaveRoom(code, me, { members, host });
+}
 export async function leaveRoom(code, me, { members, host }) {
   const others = Object.keys(members).filter((id) => id !== me);
   if (!others.length && host === me) return api.remove(at(code));

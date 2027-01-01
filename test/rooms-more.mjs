@@ -65,6 +65,23 @@ export async function moreRooms({ now, phones, each, shot, label }) {
   await talker.page.waitForSelector('.banned li:nth-child(4)');
   await talker.page.screenshot({ path: `test/shots/${label.replace(' ', '-')}-room-forbidden.png` });
   await fits('forbidden');
+  for (let i = 0; i < 3; i++) {
+    const before = await talker.page.textContent('.card .big');
+    await talker.press('got');
+    await talker.page.waitForFunction((old) => { const text = document.querySelector('.card .big')?.textContent; return text && text !== old; }, before);
+  }
+  await talker.press('endRound');
+  // Everybody else checks the words. All of them call out the first one, and only one the second.
+  const judges = phones.filter((p) => p !== talker);
+  await each(async (one, i) => { await one.page.click('.calls li:nth-child(1) .btn'); if (!i) await one.page.click('.calls li:nth-child(2) .btn'); }, judges);
+  await judges[0].page.screenshot({ path: `test/shots/${label.replace(' ', '-')}-room-forbidden-check.png` });
+  await talker.see('theyCheck');
+  await fits('forbidden check');
+  await each((one) => one.press('checked'), judges);
+  await each((one) => one.page.waitForSelector('.answers .called small'));
+  assert.equal(await page.locator('.answers .got').count(), 2);
+  assert.equal(digits(await page.textContent('.scores li:first-child > .big:last-child')), 1);
+  await shot('room-forbidden-told');
   await other();
 
   // Guess the movie: everybody answers at once, and the first one to the goal wins for everybody to see.
@@ -131,6 +148,11 @@ export async function moreRooms({ now, phones, each, shot, label }) {
   await each((one, i) => one.page.click(`.options .btn:nth-child(${i ? 2 : 1})`), phones.filter((p) => p !== teller));
   await each((one) => one.page.waitForSelector('.options .mark:has-text("astronaut")'));
   await shot('room-lie-told');
+  await other();
+  await choose('lie', 'oneTruth');
+  await start();
+  await Promise.any(phones.map((one) => one.page.waitForSelector(`main :text-is("${one.say.lieRoomTrue}")`)));
+  await shot('room-truth-among-lies');
   await other();
 
   // Guess the spectrum.

@@ -98,9 +98,17 @@ export async function wordGames({ page, shot, size, lang }) {
   assert.equal(await page.locator('.banned li').count(), 4);
   assert.ok(await wordFits(), `${label}: forbidden word fits`);
   await shot('forbidden-word');
-  await answer(3); await answer(3); await answer(2);
+  for (const n of [3, 3, 3, 3, 2]) await answer(n);
   await page.click('.round-top .btn');
+  // The group checks the words together, and calls one out.
+  assert.equal(await page.locator('.calls li').count(), 4);
+  for (const n of [1, 2, 2]) await page.click(`.calls li:nth-child(${n}) .btn`);
+  await shot('forbidden-check');
+  await page.click('.go');
   assert.deepEqual((await page.locator('.scores li').allTextContents()).map(digits), [1, 0, 0]);
+  assert.equal(await page.locator('.answers small').count(), 5);
+  assert.equal(await page.locator('.answers .called').count(), 1);
+  await shot('forbidden-results');
 
   // Guess the movie: the point goes to the player the group taps.
   await visit('guess-the-movie');

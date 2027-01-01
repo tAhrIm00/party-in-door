@@ -20,6 +20,9 @@ function play(game, way, who = people) {
   };
 }
 
+// Everybody in `who` says they are ready to vote.
+const ready = (g, who = ids) => who.forEach((id) => g.move(id, 'ready', { on: true }));
+
 test('the top vote needs a clear winner', () => {
   assert.equal(topVote({ a: 'b', c: 'b', d: 'a' }), 'b');
   assert.equal(topVote({ a: 'b', b: 'a' }), null);
@@ -33,8 +36,15 @@ test('imposter: nobody learns the odd one before every vote is in', () => {
     const words = ids.map((id) => g.mine(id).text?.en);
     assert.equal(new Set(words).size, 2);
     assert.equal(g.mine(odd).fake, way === 'noWord');
-    assert.equal(g.move('b', 'voteNow'), false, 'only the host starts the vote');
-    g.move('a', 'voteNow');
+    ready(g, ['a', 'b']);
+    assert.equal(g.move('a', 'goOn'), false, 'the host cannot start the vote alone');
+    assert.deepEqual([g.seen().ready, g.seen().waiting], [['a', 'b'], []]);
+    assert.equal(g.move('b', 'ready', { on: true }), false);
+    g.move('b', 'ready', { on: false });
+    ready(g, ['b', 'c', 'd']);
+    assert.deepEqual([g.seen().phase, g.seen().waiting], ['talk', ['e']]);
+    ready(g, ['e']);
+    assert.equal(g.seen().phase, 'vote');
     for (const id of ids) {
       const open = JSON.stringify(g.seen());
       assert.ok(!words.some((w) => w && open.includes(`"${w}"`)) && !open.includes('"odd"') && !open.includes('"votes"'));
@@ -56,7 +66,11 @@ test('odd question: answers stay hidden until all are in, and the host can go on
   g.move('a', 'goOn');
   assert.equal(g.seen().phase, 'talk');
   assert.equal(g.seen().answers.b, 'tea');
-  g.move('a', 'voteNow'); g.move('a', 'goOn');
+  ready(g, ['a', 'b', 'c']);
+  assert.equal(g.move('b', 'goOn'), false);
+  g.move('a', 'goOn');
+  assert.equal(g.seen().phase, 'vote', 'the host goes on without somebody who is away');
+  g.move('a', 'goOn');
   assert.deepEqual(g.points(), ids.map((id) => (id === g.data().odd ? 2 : 0)), 'nobody was caught');
 });
 
@@ -64,7 +78,17 @@ test('number: each player sees every number but their own', () => {
   const g = play('number');
   for (const id of ids) assert.deepEqual(Object.keys(g.mine(id).numbers), ids.filter((x) => x !== id));
   assert.equal(g.seen().numbers, undefined);
+  assert.equal(g.seen().most, 1000);
+  for (const n of [1, 2, 1]) assert.equal(g.move('b', 'asked', { n }), true);
+  for (const n of [1, 3, -1, 'x', undefined]) assert.equal(g.move('b', 'asked', { n }), false);
+  assert.deepEqual([g.mine('b').asked, g.mine('a').asked], [1, 0]);
+  for (const n of [0, 1001]) assert.equal(g.move('a', 'guess', { n }), false);
   for (const id of ids) g.move(id, 'guess', { n: g.data().numbers[id] });
+  assert.equal(g.move('b', 'asked', { n: 2 }), false);
+  assert.equal(g.seen().asked.b, 1);
+  const small = play('number', 'toHundred');
+  assert.ok(Object.values(small.data().numbers).every((n) => n <= 100));
+  assert.equal(small.move('a', 'guess', { n: 101 }), false);
   assert.deepEqual(g.points(), [3, 3, 3, 3, 3]);
 });
 
@@ -139,6 +163,46 @@ test('wink murder: the killer kills through the app, one player at a time', () =
   assert.deepEqual([g.seen().phase, g.seen().side, g.points()[ids.indexOf(bad)]], ['over', 'mafia', 2]);
 });
 
+test('wink murder: everybody has to agree before there is a vote, and the vote can catch the killer', () => {
+  const g = play('killer', 'wink');
+  const bad = ids.find((id) => g.mine(id).role === 'killer');
+  const [one, two, three, four] = ids.filter((id) => id !== bad);
+  let time = 1000;
+  const move = (from, kind, more) => act(g.room, from, { slot: g.name, round: g.room.slots.main.round, kind, ...more }, 'a', time);
+  assert.equal(move('a', 'goOn'), false, 'the host cannot start it alone');
+  ready(g, [one, two, three, four]);
+  assert.deepEqual([g.seen().phase, g.seen().waiting], ['wink', [bad]]);
+  // A wink holds the vote until the moment after it is over. Who is out is no longer needed.
+  move(bad, 'wink', { id: one });
+  move(bad, 'ready', { on: true });
+  assert.equal(g.seen().phase, 'wink');
+  time += 5000;
+  move(one, 'time');
+  assert.deepEqual([g.seen().phase, g.seen().out, g.seen().waiting.length], ['vote', [one], 4]);
+  assert.equal(move(bad, 'wink', { id: two }), false, 'no winks during the vote');
+  assert.equal(move(one, 'vote', { id: bad }), false);
+  for (const id of [bad, two, three, four]) move(id, 'vote', { id: 'nobody' });
+  assert.deepEqual([g.seen().phase, g.seen().news.kind, g.seen().ready], ['wink', 'nobodyOut', []]);
+  ready(g, [bad, two, three, four]);
+  for (const id of [two, three]) move(id, 'vote', { id: bad });
+  move(bad, 'vote', { id: two }); move(four, 'vote', { id: three });
+  assert.deepEqual([g.seen().side, g.seen().byVote], ['village', true]);
+  assert.deepEqual(g.points(), ids.map((id) => ([two, three].includes(id) ? 1 : 0)));
+});
+
+test('wink murder: voting out the wrong player helps the killer', () => {
+  const g = play('killer', 'wink');
+  const bad = ids.find((id) => g.mine(id).role === 'killer');
+  const others = ids.filter((id) => id !== bad);
+  for (const wrong of others.slice(0, 3)) {
+    const inside = ids.filter((id) => !g.seen().out.includes(id));
+    ready(g, inside);
+    inside.forEach((id) => g.move(id, 'vote', { id: id === wrong ? bad : wrong }));
+    assert.deepEqual(g.seen().news, { kind: 'votedWrong', id: wrong });
+  }
+  assert.deepEqual([g.seen().side, g.points()[ids.indexOf(bad)]], ['mafia', 2]);
+});
+
 test('mafia: nights and days run until one side wins', () => {
   const g = play('killer', 'mafia');
   const by = Object.fromEntries(ids.map((id) => [g.mine(id).role, id]));
@@ -148,10 +212,14 @@ test('mafia: nights and days run until one side wins', () => {
   assert.deepEqual([g.seen().phase, g.seen().news.kind], ['day', 'quiet']);
   assert.deepEqual(g.mine(by.detective).note, { about: by.mafia, mafia: true });
   assert.equal(g.mine(by.villager).note, undefined);
+  assert.equal(g.move(by.mafia, 'vote', { id: by.doctor }), false, 'everybody talks first');
+  ready(g);
   ids.forEach((id) => g.move(id, 'vote', { id: 'nobody' }));
   assert.equal(g.seen().news.kind, 'nobodyOut');
   night(by.doctor);
   assert.deepEqual(g.seen().known, { [target]: 'villager' });
+  assert.equal(g.move(target, 'ready', { on: true }), false, 'nobody waits for who is out');
+  ready(g);
   assert.equal(g.move(target, 'vote', { id: by.mafia }), false, 'no vote from outside');
   ids.forEach((id) => g.move(id, 'vote', { id: id === by.mafia ? by.doctor : by.mafia }));
   assert.equal(g.seen().side, 'village');

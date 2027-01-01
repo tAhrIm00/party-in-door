@@ -209,7 +209,13 @@ h2 { font-size: 22px; font-weight: 700; line-height: 1.25; margin: 26px 0 12px; 
 .status .note { text-align: center; font-weight: 600; } .room .gap > .turn { padding-bottom: 6px; } .room .card + .gap .turn .emoji { width: 72px; height: 72px; } .room .card + .gap .turn .big { font-size: 44px; }
 .numbers { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; margin: 18px 0; text-align: center; }
 .numbers .emoji { width: 56px; height: 56px; margin: 0 auto; } .numbers .big { display: block; font-size: 60px; }
-.guess { text-align: center; } .guess output { font-size: 84px; }
+.guess { text-align: center; width: 100%; } .guess .typed { width: 100%; max-width: 300px; font-size: 84px; line-height: 1.1; text-align: center; border: 0; border-bottom: 4px solid var(--navy); border-radius: 0; background: transparent; padding: 0; margin-bottom: 10px; }
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; } .steps .btn { padding-inline: 4px; }
+.counter { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 12px; margin: 16px 0; } .counter .btn.small { width: 52px; padding: 0; font-size: 26px; } .counter p { min-width: 110px; margin: 0; font-size: 20px; }
+.ready { text-align: center; margin-top: 20px; } .ready .note { margin: 10px 0 0; }
+.calls { list-style: none; display: grid; gap: 12px; margin: 16px 0 24px; } .calls .btn { width: 100%; height: auto; min-height: 72px; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
+.calls .btn[aria-pressed=true] { background: var(--navy); color: var(--white); }
+.calls .said span, .answers .said span { display: block; } .said small { display: block; font-size: 16px; font-weight: 500; opacity: .85; }
 .secret-note { background: var(--white); border-radius: 14px; padding: 12px 16px; }
 .offline::before { content: attr(data-note); position: sticky; top: 0; z-index: 5; display: block; padding: 10px 16px; background: var(--orange); color: var(--navy); font-weight: 700; text-align: center; }
 

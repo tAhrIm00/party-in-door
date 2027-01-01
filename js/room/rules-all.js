@@ -4,11 +4,11 @@ import { packDealer } from '../packs.js';
 import { DARES } from '../content/prompts.js';
 import { MOVIES } from '../content/movies.js';
 import { NEVER } from '../content/never.js';
-import { SOUNDS, SOUND_LIST } from '../content/sounds.js';
+import { SOUNDS, SOUNDS_TO_MAKE, SOUND_LIST } from '../content/sounds.js';
 import { missing, pickOne } from './help.js';
 import { timed } from './rules-turns.js';
 
-const dealDare = createDeck(DARES);
+const dealDare = createDeck(DARES, 'dares');
 export const finger = {
   least: 2,
   begin: () => ({ phase: 'in', inside: {} }),
@@ -69,8 +69,8 @@ function quiz({ deal, packs, clue }) {
 export const movie = quiz({ deal: packDealer(MOVIES, 'movies'), packs: MOVIES, clue: (item) => item.clue });
 
 // Hear a sound and choose, or make the sound yourself while the others guess.
-const hear = quiz({ deal: createDeck(SOUND_LIST), packs: SOUNDS, clue: (item) => item.id });
-const make = timed({ deal: createDeck(SOUND_LIST) });
+const hear = quiz({ deal: createDeck(SOUND_LIST, 'sounds'), packs: SOUNDS, clue: (item) => item.id });
+const make = timed({ deal: createDeck(SOUNDS_TO_MAKE, 'make') });
 const which = (data) => (data.way === 'make' ? make : hear);
 export const sound = {
   least: 2,
@@ -81,7 +81,7 @@ export const sound = {
   secret: (data, ...rest) => which(data).secret(data, ...rest),
 };
 
-const dealNever = createDeck(NEVER);
+const dealNever = createDeck(NEVER, 'never');
 // Everybody starts with `goal` fingers and loses one for each thing they have done. The last one with a finger up wins.
 export const never = {
   least: 2,

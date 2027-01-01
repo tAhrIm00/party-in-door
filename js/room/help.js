@@ -8,4 +8,18 @@ export function topVote(votes) {
   return first && first[1] !== second?.[1] ? first[0] : null;
 }
 export const pickOne = (list) => list[randomInt(list.length)];
+// Nobody starts a vote alone. Everybody who is `inside` says they are ready, and can take it back. Once more than half
+// are ready the others are waited for, and only then may the host go on without somebody who is away.
+//   setReady notes one player's tap. It returns false when that changes nothing.
+export function setReady(data, from, on) {
+  if (data.ready.includes(from) === Boolean(on)) return false;
+  data.ready = on ? [...data.ready, from] : data.ready.filter((id) => id !== from);
+  return true;
+}
+export const notReady = (data, inside) => {
+  const rest = inside.filter((id) => !data.ready.includes(id));
+  return (inside.length - rest.length) * 2 > inside.length ? rest : [];
+};
+export const allReady = (data, inside) => inside.every((id) => data.ready.includes(id));
+
 export const missing = (ids, given) => ids.filter((id) => given[id] === undefined);

@@ -117,7 +117,13 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
   }, code);
   assert.deepEqual(spy, [...Array(8).fill('denied'), 'allowed'], label);
 
-  await host.press('voteNow');
+  // The vote starts when everybody is ready, and not when the host wants it.
+  await each((one) => one.press('readyVote'), phones.filter((p) => p !== by('Sami')));
+  await host.page.waitForFunction(() => document.querySelectorAll('.ready .tiny .emoji').length === 4);
+  await host.sees('Sami');
+  await shot('room-imposter-ready');
+  assert.equal(await page.locator('main .who-list').count(), 0);
+  await by('Sami').press('readyVote');
   await host.see('whoIsImposter');
   await shot('room-imposter-vote');
   const other = phones.find((p) => p !== odd);
@@ -155,8 +161,15 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
   await page.click(`.chips button:text-is("${host.say.number}")`);
   await host.press('startGame');
   await each((one) => one.page.waitForSelector('.numbers li:nth-child(4)'));
+  for (let i = 0; i < 3; i++) await host.press('iAsked');
+  await page.fill('.typed', '640');
+  // Somebody else's tap does not change what is half typed.
+  await by('Nila').press('iAsked');
+  await by('Nila').press('thatsIt');
+  await by('Nila').see('guessSent');
+  assert.equal(await page.inputValue('.typed'), '640');
   await shot('room-number');
-  await each((one) => one.press('thatsIt'), phones.slice(0, 4));
+  await each((one) => one.press('thatsIt'), phones.slice(0, 4).filter((p) => p !== by('Nila')));
   await host.sees('Jamil');
   await host.press('goOn');
   await each((one) => one.see('allNumbers'));
@@ -219,6 +232,8 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
   for (let turn = 0; turn < 12; turn++) {
     if (await now.page.locator('.reveal, .crowd').count()) break;
     await each(async (one) => {
+      const agree = one.page.locator(`main button:text-is("${one.say.readyVote}")`);
+      if (await agree.count()) await agree.click({ timeout: 3000 }).catch(() => {});
       const choice = one.page.locator('main .who-list button').last();
       if (await choice.count()) await choice.click({ timeout: 3000 }).catch(() => {});
     });
@@ -239,7 +254,7 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
   await safe[0].page.reload();
   await safe[0].page.waitForSelector('.crowd');
 
-  // Wink murder: the killer kills somebody through the app, and is then accused by name.
+  // Wink murder: the killer kills somebody through the app, and is then voted out.
   await now.press('otherGame');
   await now.page.click(`.ways button:text-is("${now.say.winkWay}")`);
   await now.press('startGame');
@@ -260,9 +275,14 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
   await hunter.see('winkedNews');
   await victim.see('youWereKilled');
   await see(hunter, 'news');
-  await hunter.press('accuse');
-  await hunter.tap(killer.name, '.sheet');
-  await each((one) => one.page.waitForSelector('.crowd'));
+  // Everybody who is left agrees to vote, and the vote finds the killer.
+  const left = phones.filter((p) => p !== victim);
+  await each((one) => one.press('readyVote'), left);
+  await each((one) => one.see('tapVote'), left);
+  await see(hunter, 'vote');
+  await each((one) => one.tap(one === killer ? hunter.name : killer.name), left);
+  await each((one) => one.see('killerVoted'));
+  await see(hunter, 'voted');
 
   await now.press('otherGame');
   if (process.env.PART !== 'first') await moreRooms({ now, phones, each, shot, label });

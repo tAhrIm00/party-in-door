@@ -6,7 +6,7 @@ import { playerEmoji } from '../emoji.js';
 import { award } from '../scores.js';
 import { DARES, TRUTHS } from '../content/prompts.js';
 
-const decks = { T: createDeck(TRUTHS), D: createDeck(DARES) };
+const decks = { T: createDeck(TRUTHS, 'truths'), D: createDeck(DARES, 'dares') };
 let turn = 0;
 
 export function truth({ needPlayers }) {

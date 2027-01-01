@@ -84,8 +84,7 @@ export const imposter = oddGame({
   deal(way) {
     const common = dealWord();
     if (way === 'noWord') return { common };
-    const rest = WORDS[common.pack].filter((word) => word !== common);
-    return { common, other: rest[randomInt(rest.length)] };
+    return { common, other: createDeck(WORDS[common.pack].filter((word) => word !== common), 'packs')() };
   },
   card(round, i, next) {
     const word = i === round.odd ? round.other : round.common;
@@ -97,7 +96,7 @@ export const imposter = oddGame({
     el('p', { class: 'lead' }, t('imposterTalk'))],
 });
 
-const dealQuestion = createDeck(QUESTIONS);
+const dealQuestion = createDeck(QUESTIONS, 'questions');
 export const question = oddGame({
   key: 'question', color: 'orange',
   deal() {

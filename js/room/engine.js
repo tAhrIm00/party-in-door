@@ -3,12 +3,12 @@
 import { createDeck, randomInt, shuffle } from '../random.js';
 import { packDealer } from '../packs.js';
 import { dealRoles, winningSide } from '../games/killer.js';
-import { numberPoints } from '../games/number.js';
+import { mostOf, numberPoints } from '../games/number.js';
 import { WORDS } from '../content/words.js';
 import { QUESTIONS } from '../content/questions.js';
 import { MISSIONS } from '../content/missions.js';
 import { DARES, TRUTHS } from '../content/prompts.js';
-import { missing, pickOne, topVote } from './help.js';
+import { allReady, missing, notReady, pickOne, setReady, topVote } from './help.js';
 import { charades, forbidden, lie, reverse, spectrum, spin, word } from './rules-turns.js';
 import { finger, movie, never, sound } from './rules-all.js';
 
@@ -29,8 +29,8 @@ function odd({ least, answers, deal }) {
   };
   return {
     least,
-    begin: (ids, options) => ({ phase: answers ? 'answer' : 'talk', odd: pickOne(ids), first: pickOne(ids), answers: {}, votes: {}, ...deal(options) }),
-    waiting: (data, ids) => (data.phase === 'answer' ? missing(ids, data.answers) : data.phase === 'vote' ? missing(ids, data.votes) : []),
+    begin: (ids, options) => ({ phase: answers ? 'answer' : 'talk', odd: pickOne(ids), first: pickOne(ids), answers: {}, ready: [], votes: {}, ...deal(options) }),
+    waiting: (data, ids) => (data.phase === 'answer' ? missing(ids, data.answers) : data.phase === 'talk' ? notReady(data, ids) : data.phase === 'vote' ? missing(ids, data.votes) : []),
     move(data, from, move, tools) {
       const { ids, isHost } = tools;
       if (data.phase === 'answer') {
@@ -39,49 +39,56 @@ function odd({ least, answers, deal }) {
         else return false;
         if (!missing(ids, data.answers).length) data.phase = 'talk';
       } else if (data.phase === 'talk') {
-        if (move.kind !== 'voteNow' || !isHost) return false;
-        data.phase = 'vote';
+        const skip = move.kind === 'goOn' && isHost && notReady(data, ids).length;
+        if (!skip && (move.kind !== 'ready' || !ids.includes(from) || !setReady(data, from, move.on))) return false;
+        if (skip || allReady(data, ids)) data.phase = 'vote';
       } else if (data.phase === 'vote') {
         if (move.kind === 'vote' && data.votes[from] === undefined && move.id !== from && ids.includes(move.id)) data.votes[from] = move.id;
         else if (move.kind !== 'goOn' || !isHost) return false;
         if (move.kind === 'goOn' || !missing(ids, data.votes).length) finish(data, tools);
       } else return false;
     },
-    show({ phase, way, first, common, other, odd: who, voted, votes, answers: said }) {
+    show({ phase, way, first, ready, common, other, odd: who, voted, votes, answers: said }) {
       const open = phase === 'result';
-      return { phase, way, first, ...(answers && phase !== 'answer' && { common, answers: said }), ...(open && { common, other, odd: who, voted, votes }) };
+      return { phase, way, first, ...(phase === 'talk' && { ready }), ...(answers && phase !== 'answer' && { common, answers: said }), ...(open && { common, other, odd: who, voted, votes }) };
     },
     secret: (data, id) => ({ text: id === data.odd ? data.other : data.common, fake: id === data.odd && !data.other }),
   };
 }
 
-const dealQuestion = createDeck(QUESTIONS);
+const dealQuestion = createDeck(QUESTIONS, 'questions');
 const dealWord = packDealer(WORDS, 'packs');
 const imposter = odd({ least: 3, deal: ({ way }) => {
   const common = dealWord();
-  return { way, common, other: way === 'noWord' ? null : pickOne(WORDS[common.pack].filter((word) => word !== common)) };
+  return { way, common, other: way === 'noWord' ? null : createDeck(WORDS[common.pack].filter((word) => word !== common), 'packs')() };
 } });
 const question = odd({ least: 3, answers: true, deal: () => { const [common, other] = shuffle(dealQuestion()); return { common, other }; } });
 
 const number = {
   least: 2,
-  begin: (ids) => ({ phase: 'ask', numbers: Object.fromEntries(ids.map((id) => [id, 1 + randomInt(100)])), guesses: {} }),
+  // `asked` counts the questions of each player. They tap for themselves.
+  begin: (ids, { way }) => ({ phase: 'ask', most: mostOf(way), numbers: Object.fromEntries(ids.map((id) => [id, 1 + randomInt(mostOf(way))])), asked: Object.fromEntries(ids.map((id) => [id, 0])), guesses: {} }),
   waiting: (data, ids) => (data.phase === 'ask' ? missing(ids, data.guesses) : []),
   move(data, from, move, { ids, isHost, points }) {
     if (data.phase !== 'ask') return false;
-    if (move.kind === 'guess' && data.guesses[from] === undefined && move.n >= 1 && move.n <= 100) data.guesses[from] = Math.round(move.n);
+    if (move.kind === 'asked') {
+      if (data.guesses[from] !== undefined || move.n < 0 || Math.abs(move.n - data.asked[from]) !== 1) return false;
+      data.asked[from] = move.n;
+      return undefined;
+    }
+    if (move.kind === 'guess' && data.guesses[from] === undefined && move.n >= 1 && move.n <= data.most) data.guesses[from] = Math.round(move.n);
     else if (move.kind === 'goOn' && isHost) missing(ids, data.guesses).forEach((id) => { data.guesses[id] = null; });
     else return false;
     if (missing(ids, data.guesses).length) return undefined;
     data.phase = 'result';
-    data.earned = Object.fromEntries(ids.map((id) => [id, data.guesses[id] === null ? 0 : numberPoints(data.numbers[id], data.guesses[id])]));
+    data.earned = Object.fromEntries(ids.map((id) => [id, data.guesses[id] === null ? 0 : numberPoints(data.numbers[id], data.guesses[id], data.most)]));
     ids.forEach((id) => points(id, data.earned[id]));
   },
-  show: ({ phase, numbers, guesses, earned }) => (phase === 'result' ? { phase, numbers, guesses, earned } : { phase }),
-  secret: ({ numbers }, id) => ({ numbers: Object.fromEntries(Object.entries(numbers).filter(([other]) => other !== id)) }),
+  show: ({ phase, most, asked, numbers, guesses, earned }) => ({ phase, most, ...(phase === 'result' && { asked, numbers, guesses, earned }) }),
+  secret: ({ numbers, asked }, id) => ({ asked: asked[id], numbers: Object.fromEntries(Object.entries(numbers).filter(([other]) => other !== id)) }),
 };
 
-const prompts = { T: createDeck(TRUTHS), D: createDeck(DARES) };
+const prompts = { T: createDeck(TRUTHS, 'truths'), D: createDeck(DARES, 'dares') };
 const truth = {
   least: 2,
   begin: () => ({ phase: 'pick', turn: 0 }),
@@ -102,7 +109,7 @@ const truth = {
   secret: () => ({}),
 };
 
-const dealMission = createDeck(MISSIONS);
+const dealMission = createDeck(MISSIONS, 'missions');
 const mission = {
   least: 2,
   // Missions go on while the room plays other games.
@@ -134,11 +141,12 @@ const killer = {
   least: 4,
   begin(ids, { way }) {
     const roles = way === 'mafia' ? dealRoles(ids.length) : shuffle(ids.map((_, i) => (i ? 'safe' : 'killer')));
-    return { way, phase: way === 'mafia' ? 'night' : 'wink', night: 1, roles: Object.fromEntries(ids.map((id, i) => [id, roles[i]])), out: [], picks: {}, votes: {}, notes: {}, news: null };
+    return { way, phase: way === 'mafia' ? 'night' : 'wink', night: 1, roles: Object.fromEntries(ids.map((id, i) => [id, roles[i]])), out: [], picks: {}, ready: [], votes: {}, notes: {}, news: null };
   },
-  waiting({ phase, out, picks, votes }, ids) {
+  waiting(data, ids) {
+    const { phase, out, picks, votes } = data;
     const inside = ids.filter((id) => !out.includes(id));
-    return phase === 'night' ? missing(inside, picks) : phase === 'day' ? missing(inside, votes) : [];
+    return phase === 'night' ? missing(inside, picks) : phase === 'vote' ? missing(inside, votes) : ['wink', 'day'].includes(phase) ? notReady(data, inside) : [];
   },
   move(data, from, move, tools) {
     const { ids, isHost, points, now } = tools;
@@ -146,20 +154,27 @@ const killer = {
     const isIn = (id) => ids.includes(id) && !out.includes(id);
     const end = (side, scorers, n) => { scorers.forEach((id) => points(id, n)); Object.assign(data, { phase: 'over', side, scorers }); };
     const skip = move.kind === 'goOn' && isHost;
+    const theKiller = ids.find((id) => roles[id] === 'killer');
+    // The vote starts when everybody who is still in is ready, and nobody is about to drop out.
+    const startVote = (now) => { if (!data.winked && (now || allReady(data, ids.filter(isIn)))) Object.assign(data, { phase: 'vote', ready: [], votes: {} }); };
     if (data.phase === 'wink') {
-      const theKiller = ids.find((id) => roles[id] === 'killer');
       const leave = (id, kind) => {
         data.news = { kind, id };
         out.push(id);
+        data.ready = data.ready.filter((one) => one !== id);
         if (id === data.winked?.id) data.winked = null;
         if (id === theKiller) end('village', []);
         else if (ids.length - out.length <= 2) end('mafia', [theKiller], 2);
+        else startVote();
       };
       // Any move that comes in after the moment is over brings the news along.
       const died = data.winked && now >= data.winked.at;
       if (died) leave(data.winked.id, 'winked');
       const played = () => {
-        if (data.phase !== 'wink' || !isIn(from) || from === data.winked?.id) return false;
+        if (data.phase !== 'wink') return false;
+        if (skip) { if (data.winked || !notReady(data, ids.filter(isIn)).length) return false; startVote(true); return true; }
+        if (!isIn(from) || from === data.winked?.id) return false;
+        if (move.kind === 'ready') { if (!setReady(data, from, move.on)) return false; startVote(); return true; }
         if (move.kind === 'wink') {
           if (from !== theKiller || !isIn(move.id) || move.id === from || data.winked || now < (data.nextWink ?? 0)) return false;
           data.winked = { id: move.id, at: now + DIE_MS };
@@ -190,26 +205,40 @@ const killer = {
       Object.entries(by('detective')).forEach(([id, about]) => { data.notes[id] = { about, mafia: roles[about] === 'mafia' }; });
       if (target === null || saved.includes(target)) data.news = { kind: 'quiet' };
       else { out.push(target); data.news = { kind: 'killed', id: target }; }
-      Object.assign(data, { phase: 'day', picks: {}, votes: {} });
+      Object.assign(data, { phase: 'day', picks: {}, ready: [] });
       checkEnd();
       return undefined;
     }
-    if (data.phase !== 'day') return false;
+    if (data.phase === 'day') {
+      if (skip ? !notReady(data, ids.filter(isIn)).length : move.kind !== 'ready' || !isIn(from) || !setReady(data, from, move.on)) return false;
+      startVote(skip);
+      return undefined;
+    }
+    if (data.phase !== 'vote') return false;
     if (!skip) {
       if (move.kind !== 'vote' || !isIn(from) || data.votes[from] !== undefined || (move.id !== 'nobody' && !isIn(move.id))) return false;
       data.votes[from] = move.id;
       if (killer.waiting(data, ids).length) return undefined;
     }
     const gone = topVote(data.votes);
+    const wink = data.way !== 'mafia';
     if (gone === null || gone === 'nobody') data.news = { kind: 'nobodyOut' };
-    else { out.push(gone); data.news = { kind: 'votedOut', id: gone }; }
+    else { out.push(gone); data.news = { kind: wink ? 'votedWrong' : 'votedOut', id: gone }; }
+    if (wink) {
+      data.phase = 'wink';
+      // Everybody who voted for the killer gets a point.
+      if (gone === theKiller) { data.byVote = true; end('village', ids.filter((id) => data.votes[id] === theKiller), 1); }
+      else if (ids.length - out.length <= 2) end('mafia', [theKiller], 2);
+      data.votes = {};
+      return undefined;
+    }
     Object.assign(data, { phase: 'night', night: data.night + 1, votes: {} });
     checkEnd();
     return undefined;
   },
-  show({ way, phase, night, out, news, roles, side, scorers }) {
+  show({ way, phase, night, out, news, ready, roles, side, scorers, byVote }) {
     const known = phase === 'over' ? roles : way === 'mafia' ? Object.fromEntries(out.map((id) => [id, roles[id]])) : {};
-    return { way, phase, night, out, news, known, side, scorers };
+    return { way, phase, night, out, news, ready, known, side, scorers, byVote };
   },
   secret({ phase, roles, picks, notes, winked, nextWink }, id) {
     const friends = roles[id] === 'mafia' ? Object.keys(roles).filter((other) => other !== id && roles[other] === 'mafia') : [];
@@ -239,7 +268,7 @@ export function clearScores(room, game) {
 }
 
 // Moves the host may send for a round they are not part of, because they joined later.
-const HOST_MOVES = ['goOn', 'voteNow', 'end', 'next', 'time'];
+const HOST_MOVES = ['goOn', 'end', 'next', 'time'];
 
 // Applies one player's move. Returns false when it changes nothing, such as a late or repeated tap.
 export function act(room, from, move, host, now = Date.now()) {

@@ -9,7 +9,7 @@ import { scaleLine, scaleSlider } from '../scale.js';
 import { scalePoints } from '../room/rules-turns.js';
 import { SCALES } from '../content/scales.js';
 
-const deal = createDeck(SCALES);
+const deal = createDeck(SCALES, 'scales');
 let turn = 0;
 
 // One player sees a hidden point on a scale and gives a clue. The next player moves the slider with the group's help,

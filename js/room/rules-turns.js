@@ -17,15 +17,34 @@ export const COUNT_IN = 3500;
 const NEARLY = 800;
 
 // One player has a minute or so to get through as many words as possible.
-//   sees(id, busy): who has the word on their phone. slips: saying a banned word takes a point away.
+//   sees(id, busy): who has the word on their phone. slips: saying a banned word takes a point away. The others then check
+//   the round before the points are given: a word that more than half of them call out counts as a slip.
 export function timed({ least = 2, deal, sees = (id, busy) => id === busy, slips }) {
   const kinds = slips ? ['got', 'pass', 'slip'] : ['got', 'pass'];
+  const finish = (data, ids, points) => {
+    const calls = Object.values(data.calls ?? {});
+    data.done.forEach((d, i) => { if (d.what === 'got' && calls.filter((list) => list.includes(i)).length * 2 > calls.length) d.what = 'called'; });
+    const count = (...what) => data.done.filter((d) => what.includes(d.what)).length;
+    const busy = ids[data.turn];
+    const score = Math.max(0, count('got') - count('slip', 'called'));
+    points(busy, score);
+    const last = { who: busy, score, done: data.done };
+    Object.assign(data, { phase: 'ready', last, done: undefined, calls: undefined, item: undefined, ends: undefined });
+    pass(data, ids);
+  };
+  const checkers = (data, ids) => missing(ids.filter((id) => id !== ids[data.turn]), data.calls);
   return {
     least,
     begin: (ids, { seconds = 60 }) => ({ phase: 'ready', turn: 0, seconds, last: null }),
-    waiting: (data, ids) => (data.phase === 'ready' ? [ids[data.turn]] : []),
+    waiting: (data, ids) => (data.phase === 'ready' ? [ids[data.turn]] : data.phase === 'check' ? checkers(data, ids) : []),
     move(data, from, move, { ids, isHost, points, now }) {
       const busy = ids[data.turn];
+      if (data.phase === 'check') {
+        if (move.kind === 'check' && from !== busy && data.calls[from] === undefined && Array.isArray(move.calls)) data.calls[from] = move.calls.filter((i) => data.done[i]?.what === 'got');
+        else if (move.kind !== 'goOn' || !isHost) return false;
+        if (move.kind === 'goOn' || !checkers(data, ids).length) finish(data, ids, points);
+        return undefined;
+      }
       if (data.phase === 'ready') {
         if (move.kind === 'start' && from === busy) Object.assign(data, { phase: 'go', ends: now + COUNT_IN + data.seconds * 1000, done: [], item: deal() });
         else if (move.kind === 'goOn' && isHost) pass(data, ids);
@@ -36,25 +55,21 @@ export function timed({ least = 2, deal, sees = (id, busy) => id === busy, slips
         data.done.push({ item: data.item, what: move.what });
         data.item = deal();
       } else if ((move.kind === 'time' && now >= data.ends - NEARLY) || (move.kind === 'stop' && sees(from, busy))) {
-        const count = (what) => data.done.filter((d) => d.what === what).length;
-        const score = Math.max(0, count('got') - count('slip'));
-        points(busy, score);
-        const last = { who: busy, score, done: data.done };
-        Object.assign(data, { phase: 'ready', last, done: undefined, item: undefined, ends: undefined });
-        pass(data, ids);
+        if (slips && data.done.some((d) => d.what === 'got')) Object.assign(data, { phase: 'check', calls: {}, item: undefined, ends: undefined });
+        else finish(data, ids, points);
       } else return false;
       return undefined;
     },
-    show: ({ phase, turn, seconds, ends, done, last }) => (phase === 'go' ? { phase, turn, seconds, ends, n: done.length, got: done.filter((d) => d.what === 'got').length } : { phase, turn, seconds, last }),
-    secret: ({ phase, turn, item }, id, ids) => (phase === 'go' && sees(id, ids[turn]) ? { item } : {}),
+    show: ({ phase, turn, seconds, ends, done, last }) => (phase === 'go' ? { phase, turn, seconds, ends, n: done.length, got: done.filter((d) => d.what === 'got').length } : phase === 'check' ? { phase, turn, done } : { phase, turn, seconds, last }),
+    secret: ({ phase, turn, item, calls }, id, ids) => (phase === 'go' && sees(id, ids[turn]) ? { item } : phase === 'check' ? { calls: calls[id] } : {}),
   };
 }
 const dealWord = packDealer(WORDS, 'packs');
 export const charades = timed({ deal: dealWord });
 export const reverse = timed({ deal: dealWord, least: 3, sees: (id, busy) => id !== busy });
-export const forbidden = timed({ deal: createDeck(FORBIDDEN), slips: true });
+export const forbidden = timed({ deal: createDeck(FORBIDDEN, 'forbidden'), slips: true });
 
-const dealDare = createDeck(DARES);
+const dealDare = createDeck(DARES, 'dares');
 export const spin = {
   least: 2,
   begin: (ids, { way = 'bottle', wheel }) => ({ phase: 'spin', way, turn: 0, wheel: wheel ?? null }),
@@ -100,7 +115,7 @@ export function scalePoints(target, guess) {
   const off = Math.abs(target - guess);
   return off <= 4 ? 3 : off <= 10 ? 2 : off <= 18 ? 1 : 0;
 }
-const dealScale = createDeck(SCALES);
+const dealScale = createDeck(SCALES, 'scales');
 // Keeps the hidden point away from the very ends.
 export const newScale = () => ({ scale: dealScale(), target: 5 + randomInt(91) });
 export const spectrum = {
@@ -132,9 +147,10 @@ export const spectrum = {
   secret: ({ phase, turn, scale, target, guesses }, id, ids) => (ids[turn] === id ? { scale, target } : phase === 'guess' ? { guess: guesses[id] } : {}),
 };
 
+// Three sentences, and one of them is different: a lie among truths, or with the way `oneTruth` a truth among lies. `lie` is its place.
 export const lie = {
   least: 3,
-  begin: () => ({ phase: 'write', turn: 0, last: null }),
+  begin: (ids, { way = 'oneLie' }) => ({ way, phase: 'write', turn: 0, last: null }),
   waiting: (data, ids) => (data.phase === 'write' ? [ids[data.turn]] : missing(ids, data.votes).filter((id) => id !== ids[data.turn])),
   move(data, from, move, { ids, isHost, points }) {
     const teller = ids[data.turn];
@@ -148,7 +164,7 @@ export const lie = {
     if (move.kind === 'vote' && from !== teller && data.votes[from] === undefined && [0, 1, 2].includes(move.n)) data.votes[from] = move.n;
     else if (move.kind !== 'goOn' || !isHost) return false;
     if (move.kind !== 'goOn' && lie.waiting(data, ids).length) return undefined;
-    // Finding the lie is worth a point. So is every player who falls for it.
+    // Finding the different one is worth a point. So is every player who picks another.
     const fooled = Object.values(data.votes).filter((n) => n !== data.lie).length;
     Object.entries(data.votes).forEach(([id, n]) => n === data.lie && points(id));
     points(teller, fooled);
@@ -156,6 +172,6 @@ export const lie = {
     Object.assign(data, { phase: 'write', last: { who: teller, lines: data.lines, lie: data.lie, votes: data.votes, fooled }, lines: undefined, lie: undefined, votes: undefined });
     return undefined;
   },
-  show: ({ phase, turn, lines, last }) => (phase === 'vote' ? { phase, turn, lines } : { phase, turn, last }),
+  show: ({ way, phase, turn, lines, last }) => ({ way, phase, turn, ...(phase === 'vote' ? { lines } : { last }) }),
   secret: ({ phase, votes }, id) => (phase === 'vote' ? { vote: votes[id] } : {}),
 };

@@ -12,6 +12,7 @@ import { goalOf, goalPicker, goalText } from '../goal.js';
 import { wheelEditor, wheelLabels } from '../games/spin.js';
 import { secondsPicker } from '../games/round.js';
 import { play } from '../sound.js';
+import { latestSeen, learnSeen } from '../seen.js';
 import { WORDS } from '../content/words.js';
 import { MOVIES } from '../content/movies.js';
 import { RULES, act, begin, clearScores, newRoom, publicState, secretState } from './engine.js';
@@ -21,13 +22,15 @@ import { VIEWS } from './views.js';
 export { roomsWork };
 export const ROOM_GAMES = Object.keys(RULES);
 const ways = (...ids) => ids.map((id) => ({ id }));
-const WAYS = { imposter: ways('otherWord', 'noWord'), killer: ways('wink', 'mafia'), spin: ways('bottle', 'wheel'), sound: ways('hear', 'make'), word: ways('allSee', 'oneSees') };
+const WAYS = { imposter: ways('otherWord', 'noWord'), killer: ways('wink', 'mafia'), spin: ways('bottle', 'wheel'), number: ways('toThousand', 'toHundred'), lie: ways('oneLie', 'oneTruth'), sound: ways('hear', 'make'), word: ways('allSee', 'oneSees') };
 // Which of the host's settings each game uses.
 const isTimed = ({ game, way }) => ['charades', 'reverse', 'forbidden'].includes(game) || way === 'make';
 const PACKS = { imposter: [WORDS, 'packs'], charades: [WORDS, 'packs'], reverse: [WORDS, 'packs'], word: [WORDS, 'packs'], movie: [MOVIES, 'movies'] };
 const least = ({ game, way }) => (way === 'mafia' ? 5 : RULES[game].least);
 // How long the host may be gone before another phone takes over.
 const PATIENCE = 8000;
+// How many dealt words of each kind the room remembers, for the next phone that runs it.
+const SEEN = 120;
 // How long a phone may say that it is connecting before it offers to try again.
 const SLOW_MS = 8000;
 
@@ -118,12 +121,13 @@ function watchHost(mine) {
 
 // Host only. Changes the room, then sends everybody what they may see.
 async function change(mine, work, used) {
-  mine.room ??= loadRoom(mine.code).then((room) => room ?? newRoom());
+  mine.room ??= loadRoom(mine.code).then((room) => { learnSeen(room?.seen); return room ?? newRoom(); });
   try {
     const room = await mine.room;
     if (live !== mine || !amHost(mine)) return;
     work(room);
     room.stamp = (room.stamp ?? 0) + 1;
+    room.seen = latestSeen(SEEN);
     await saveRoom(mine.code, room, publicState(room), Object.fromEntries(Object.keys(mine.view.members).map((id) => [id, secretState(room, id)])), used);
   } catch {
     // Another phone became the host, so what this one remembers is out of date.

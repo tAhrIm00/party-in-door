@@ -10,7 +10,7 @@ const COLORS = ['orange', 'blue', 'yellow', 'pink', 'green'];
 const FILL = { orange: ['#ff5a3c', '#10214f'], blue: ['#1f47d6', '#fff'], yellow: ['#ffc93c', '#10214f'], pink: ['#ff9ec4', '#10214f'], green: ['#0a6b58', '#fff'], violet: ['#6a2fb5', '#fff'] };
 export const MAX_SLICES = 12;
 export const SPIN_MS = 3700;
-const deal = createDeck(DARES);
+const deal = createDeck(DARES, 'dares');
 let mode = 'bottle';
 
 // The last slot sits next to the first, so it needs its own colour when they would match.

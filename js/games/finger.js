@@ -10,7 +10,7 @@ import { playerEmoji } from '../emoji.js';
 const HOLD_SECONDS = 3;
 const REVEAL_MS = 1400;
 const MAX_FINGERS = 10;
-const deal = createDeck(DARES);
+const deal = createDeck(DARES, 'dares');
 let byName = !(navigator.maxTouchPoints > 1);
 
 export function finger({ onLeave, needPlayers, rerender }) {

@@ -5,7 +5,9 @@ import { DARES, TRUTHS, WHEEL } from '../js/content/prompts.js';
 import { WORDS } from '../js/content/words.js';
 import { FORBIDDEN } from '../js/content/forbidden.js';
 import { MOVIES } from '../js/content/movies.js';
-import { QUESTIONS, IDEAS } from '../js/content/questions.js';
+import { latestSeen, learnSeen, markOf, seenIn } from '../js/seen.js';
+import { SOUNDS_TO_MAKE } from '../js/content/sounds.js';
+import { BIG_IDEAS, QUESTIONS, IDEAS } from '../js/content/questions.js';
 import { MISSIONS } from '../js/content/missions.js';
 import { dealRoles, winningSide } from '../js/games/killer.js';
 import { numberPoints } from '../js/games/number.js';
@@ -22,6 +24,31 @@ test('a deck deals everything once before repeating, and never twice in a row', 
   for (let round = 0; round < 200; round++) {
     const seen = items.map(() => { const x = deal(); assert.notEqual(x, last); last = x; return x; });
     assert.deepEqual(seen.sort(), items);
+  }
+});
+
+test('decks with the same name do not repeat each other, and the oldest come back first', () => {
+  const items = Array.from({ length: 50 }, (_, i) => ({ en: `word ${i}` }));
+  const one = createDeck(items, 'test');
+  const two = createDeck(items, 'test');
+  const dealt = Array.from({ length: 50 }, (_, i) => (i % 2 ? one : two)());
+  assert.equal(new Set(dealt).size, 50);
+  for (let i = 0; i < 100; i++) { const next = one(); assert.ok(dealt.indexOf(next) < 5, 'a word came back too soon'); dealt.splice(dealt.indexOf(next), 1); dealt.push(next); }
+});
+
+test('the next phone that runs a room learns what was dealt', () => {
+  learnSeen({ other: ['x', 'y', 7], odd: 'no' });
+  learnSeen(undefined);
+  assert.deepEqual([...seenIn('other')], ['x', 'y']);
+  assert.deepEqual(latestSeen(1).other, ['y']);
+});
+
+// Ten rounds of a minute each can use about a hundred words, and a pack has to last that long.
+test('there is enough of everything for ten rounds, without doubles', () => {
+  for (const [name, list, least] of [['forbidden', FORBIDDEN, 150], ['dares', DARES, 120], ['truths', TRUTHS, 120], ['make', SOUNDS_TO_MAKE, 120], ['big ideas', BIG_IDEAS, 20],
+    ...Object.entries(WORDS).filter(([id]) => id !== 'trending').map(([id, words]) => [id, words, 90])]) {
+    assert.ok(list.length >= least, `${name}: only ${list.length}`);
+    assert.equal(new Set(list.map(markOf)).size, list.length, `${name} has doubles`);
   }
 });
 
@@ -136,5 +163,6 @@ test('mafia deals one doctor, one detective and a mafia that starts outnumbered'
 });
 
 test('closer number guesses are worth more', () => {
+  assert.deepEqual([500, 550, 449, 650, 651].map((guess) => numberPoints(500, guess, 1000)), [3, 2, 1, 1, 0]);
   assert.deepEqual([50, 55, 45, 56, 65, 66, 1].map((guess) => numberPoints(50, guess)), [3, 2, 2, 1, 1, 0, 0]);
 });

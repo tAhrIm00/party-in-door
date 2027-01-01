@@ -105,7 +105,10 @@ export async function secretGames({ page, shot, size, lang }) {
   await press('start');
   await page.clock.runFor(3100);
   const secret = digits(await page.textContent('.word .big'));
-  assert.ok(secret >= 1 && secret <= 100);
+  assert.ok(secret >= 1 && secret <= 1000);
+  for (let i = 0; i < 12; i++) await press('iAsked', '.round');
+  await page.click('.counter .small');
+  assert.equal(digits(await page.textContent('.counter p')), 11);
   await shot('number-shown');
   await press('hideNumber');
   await page.locator('.slide input').fill(String(secret));
@@ -114,7 +117,28 @@ export async function secretGames({ page, shot, size, lang }) {
   await press('thatsIt');
   assert.equal(digits(await page.textContent('.turn .big')), secret);
   assert.equal((await scores())[NAMES[0]], secret === 1 ? 3 : 2);
+  assert.equal(digits(await page.textContent('.turn .lead:last-child')), 11);
   await shot('number-result');
+  // Typing the number works too, in both kinds of digits, and it never goes past the end.
+  await page.click('.go');
+  await press('start');
+  await page.clock.runFor(3100);
+  await press('hideNumber');
+  for (const [typed, is] of [['১২৩', 123], ['9999', 1000], ['', 1000], ['77', 77]]) {
+    await page.fill('.typed', typed); await page.locator('.typed').blur();
+    assert.equal(digits(await page.inputValue('.typed')), is);
+    assert.equal(await page.inputValue('.slide input'), String(is));
+  }
+  await press('thatsIt');
+  await page.click('.go');
+  await press('toHundredWay');
+  await press('start');
+  await page.clock.runFor(3100);
+  assert.ok(digits(await page.textContent('.word .big')) <= 100);
+  await press('hideNumber');
+  assert.equal(await page.locator('.steps').count(), 0);
+  await shot('number-hundred');
+  await press('thatsIt');
 
   // Secret mission: missions survive a reload, and a catch gives the point to the catcher.
   await visit('secret-mission');
@@ -155,6 +179,26 @@ export async function secretGames({ page, shot, size, lang }) {
   await page.click(`.sheet .who-list button:has-text("${killer}")`);
   assert.equal((await scores())[safe[2]], 2);
   await shot('wink-result');
+
+  // The group can also agree to vote. A tie puts nobody out, and a wrong vote is bad luck for that player.
+  await press('playAgain');
+  await press('start');
+  const again = await passAround(5, '', cardText);
+  const secretOne = again.find(([, r]) => r === say.killerRole)[0];
+  const wrong = NAMES.find((n) => n !== secretOne);
+  await press('voteTogether');
+  await shot('wink-vote');
+  await press('tieVote');
+  assert.equal(await page.locator('.board .out').count(), 0);
+  await press('voteTogether');
+  await page.click(`main .who-list button:has-text("${wrong}")`);
+  assert.equal(await page.locator('.board .out').count(), 1);
+  await press('voteTogether');
+  await page.click(`main .who-list button:has-text("${secretOne}")`);
+  const after = await scores();
+  assert.equal(after[wrong], wrong === safe[2] ? 2 : 0);
+  for (const n of NAMES.filter((name) => ![wrong, secretOne].includes(name))) assert.equal(after[n], (n === safe[2] ? 2 : 0) + 1);
+  await shot('wink-voted');
 
   // Mafia with 12 players, to the end. The village votes out nobody, so the mafia must win.
   const crowd = Array.from({ length: 12 }, (_, i) => `Player ${String.fromCharCode(65 + i)}`);

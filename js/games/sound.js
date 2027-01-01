@@ -6,11 +6,11 @@ import { award, keepsScore, peopleButtons } from '../scores.js';
 import { playFile, stopFile } from '../sound.js';
 import { chosenWay, wayPicker } from '../ways.js';
 import { timedGame } from './round.js';
-import { SOUND_LIST } from '../content/sounds.js';
+import { SOUNDS_TO_MAKE, SOUND_LIST } from '../content/sounds.js';
 
 const WAYS = [{ id: 'hear' }, { id: 'make' }];
-const deal = createDeck(SOUND_LIST);
-const make = timedGame({ key: 'sound', color: 'pink', deal, ways: [{ id: 'make' }] });
+const deal = createDeck(SOUND_LIST, 'sounds');
+const make = timedGame({ key: 'sound', color: 'pink', deal: createDeck(SOUNDS_TO_MAKE, 'make'), ways: [{ id: 'make' }] });
 
 export function sound(ctx) {
   const top = el('div', { class: 'wrap' }, wayPicker('sound', WAYS, ctx.rerender));

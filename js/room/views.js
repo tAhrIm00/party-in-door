@@ -8,6 +8,7 @@ import { el } from '../dom.js';
 import { t, num } from '../i18n.js';
 import { playerEmoji } from '../emoji.js';
 import { openDialog } from '../dialog.js';
+import { guessPicker, questionCounter } from '../games/number.js';
 import { faceButtons, pointsText } from '../scores.js';
 import { big, button, except, face, go, lead, myCard, say, whileShown } from './parts.js';
 import { charades, forbidden, lie, reverse, spectrum, spin, word } from './views-turns.js';
@@ -36,7 +37,7 @@ function odd(key) {
       el('ul', { class: 'scores gap' }, people.map((p) => el('li', {}, playerEmoji(p.seat), el('span', { class: 'said' }, el('span', {}, p.name), big(game.answers[p.id] ?? '…')))))];
     if (game.phase === 'talk') {
       return [...(said || [card(), el('div', { class: 'gap' }, face(who(game.first), lead(t('goesFirst')))), lead(t('imposterTalk'))]), said && lead(t('questionTalk')),
-        isHost ? go(t('voteNow'), () => send({ kind: 'voteNow' })) : el('p', { class: 'note' }, t('hostStartsVote'))];
+        el('div', { class: 'gap' }, readyToVote(ctx, people))];
     }
     if (game.phase === 'vote') {
       if (!ctx.waiting) return [lead(t('voteSent'), 'strong')];
@@ -49,19 +50,34 @@ function odd(key) {
   };
 }
 
-function number({ game, secret, me, people, who, waiting, send, scores }) {
+// Everybody taps this, and the vote starts when all of them are ready.
+function readyToVote({ game, me, send }, inside) {
+  const ready = game.ready.includes(me);
+  const names = inside.filter((p) => game.ready.includes(p.id));
+  return el('div', { class: 'ready' }, el('div', { class: 'row' }, button(t(ready ? 'notReady' : 'readyVote'), () => send({ kind: 'ready', on: !ready }), ready ? '' : 'solid')),
+    el('p', { class: 'note', role: 'status' }, t('readyCount', { n: num(names.length), all: num(inside.length) })), el('div', { class: 'tiny' }, names.map((p) => playerEmoji(p.seat))));
+}
+
+// A guess that is half made and the count of questions stay when the page is drawn again.
+let picked = {};
+function keepPicker({ game: { round, most }, secret, send }) {
+  if (picked.round !== round) picked = { round, picker: guessPicker(most), counter: questionCounter(secret.asked, (n) => send({ kind: 'asked', n })) };
+  return picked;
+}
+function number(ctx) {
+  const { game, secret, me, people, who, waiting, send, scores } = ctx;
+  const asked = (id) => t(game.asked[id] === 1 ? 'oneQuestion' : 'someQuestions', { n: num(game.asked[id]) });
   if (game.phase === 'result') {
     return [lead(t('allNumbers'), 'strong'), el('ul', { class: 'scores' }, people.map((p) => el('li', {}, playerEmoji(p.seat),
       el('span', { class: 'said' }, el('span', { class: 'big' }, `${p.name}: ${num(game.numbers[p.id])}`),
-        el('span', {}, [game.guesses[p.id] === null ? t('noGuess') : t('theySaid', { n: num(game.guesses[p.id]) }), pointsText(game.earned[p.id])].join(' · ')))))), el('h2', {}, t('scores')), scores()];
+        el('span', {}, [game.guesses[p.id] === null ? t('noGuess') : t('theySaid', { n: num(game.guesses[p.id]) }), pointsText(game.earned[p.id]), asked(p.id)].join(' · ')))))), el('h2', {}, t('scores')), scores()];
   }
   const others = el('ul', { class: 'numbers' }, except(people, me).map((p) => el('li', {}, playerEmoji(p.seat), el('span', { class: 'big' }, num(secret.numbers[p.id])), el('span', {}, p.name))));
-  const shown = el('output', { class: 'big' }, num(50));
-  const slider = el('input', { type: 'range', min: 1, max: 100, value: 50, 'aria-label': t('yourGuess'), oninput: () => { shown.textContent = num(slider.valueAsNumber); } });
-  const nudge = (by) => el('button', { class: 'btn', type: 'button', 'aria-label': num(by), onclick: () => { slider.valueAsNumber += by; shown.textContent = num(slider.valueAsNumber); } }, by > 0 ? '+' : '−');
-  return [lead(t('othersNumbers')), others, ...(waiting
-    ? [el('h2', {}, t('guessNow', { name: who(me).name })), el('p', { class: 'note' }, t('numberPoints')), el('div', { class: 'guess' }, shown, el('div', { class: 'slide' }, nudge(-1), slider, nudge(1))), go(t('thatsIt'), () => send({ kind: 'guess', n: slider.valueAsNumber }))]
-    : [lead(t('guessSent'), 'strong')])];
+  const rules = lead(t('othersNumbers', { most: num(game.most) }));
+  if (!waiting) return [rules, others, lead(t('guessSent'), 'strong')];
+  const { picker, counter } = keepPicker(ctx);
+  return [rules, others, counter, el('h2', {}, t('guessNow', { name: who(me).name })),
+    el('p', { class: 'note' }, t(game.most === 100 ? 'toHundredPoints' : 'toThousandPoints')), picker.node, go(t('thatsIt'), () => send({ kind: 'guess', n: picker.value() }))];
 }
 
 function truth({ game, me, people, waiting, send, scores, won }) {
@@ -127,7 +143,7 @@ function killer(ctx) {
     const wink = game.way !== 'mafia';
     const bad = people.filter((p) => ['killer', 'mafia'].includes(game.known[p.id]));
     return [el('div', { class: 'turn', role: 'status' }, el('div', { class: 'crowd' }, bad.map((p) => playerEmoji(p.seat))), big(bad.map((p) => p.name).join(', ')), lead(t(wink ? 'killerWas' : 'mafiaWere'))),
-      lead(wink ? t(game.side === 'mafia' ? 'killerWon' : game.scorers.length ? 'killerCaught' : 'killerSlipped', { name: who(game.scorers[0])?.name }) : t(`${game.side}Won`), 'strong'),
+      lead(wink ? t(game.byVote ? 'killerVoted' : game.side === 'mafia' ? 'killerWon' : game.scorers.length ? 'killerCaught' : 'killerSlipped', { name: who(game.scorers[0])?.name }) : t(`${game.side}Won`), 'strong'),
       !wink && el('ul', { class: 'answers' }, people.map((p) => el('li', {}, el('span', {}, p.name), el('span', {}, t(`${game.known[p.id]}Role`))))), scores()];
   }
   const inside = except(people, ...game.out);
@@ -146,7 +162,7 @@ function killer(ctx) {
       const dialog = openDialog('sheet', el('h2', { class: 'big' }, t('whoIsKiller', { name: who(me).name })), faceButtons(except(inside, me), (p) => { dialog.close(); send({ kind: 'accuse', id: p.id }); }),
         el('div', { class: 'row' }, button(t('close'), () => dialog.close())));
     };
-    return [news, youAreOut || role, outList, !amOut && el('div', { class: 'row gap' }, button(t('accuse'), accuse, 'solid'))];
+    return [news, youAreOut || role, outList, !amOut && el('div', { class: 'row gap' }, button(t('accuse'), accuse)), !amOut && readyToVote(ctx, inside)];
   }
   if (game.phase === 'night') {
     const title = big(t('nightNumber', { n: num(game.night) }), 'ask-big');
@@ -157,8 +173,9 @@ function killer(ctx) {
     return [news, title, el('p', { class: 'kind strong' }, t(`${secret.role}Role`)), lead(t(`${secret.role}Job`)), ...picks, faceButtons(can, (p) => send({ kind: 'pick', id: p.id }))];
   }
   const note = !amOut && secret.note && lead(`${who(secret.note.about).name} ${t(secret.note.mafia ? 'isMafia' : 'notMafia')}`, 'strong secret-note');
-  return [news, youAreOut, note, !amOut && role, lead(t('dayRules')),
-    ...(waiting ? [el('h2', {}, t('whoGoes')), faceButtons(except(inside, me), (p) => send({ kind: 'vote', id: p.id })), el('div', { class: 'row gap' }, button(t('nobody'), () => send({ kind: 'vote', id: 'nobody' })))] : [!amOut && lead(t('voteSent'), 'strong')])];
+  if (game.phase === 'day') return [news, youAreOut, note, !amOut && role, lead(t('dayRules')), !amOut && readyToVote(ctx, inside)];
+  return [news, youAreOut, note, lead(t('tapVote')),
+    ...(waiting ? [el('h2', {}, t('whoGoes')), faceButtons(except(inside, me), (p) => send({ kind: 'vote', id: p.id })), el('div', { class: 'row gap' }, button(t('nobody'), () => send({ kind: 'vote', id: 'nobody' })))] : [!amOut && lead(t('voteSent'), 'strong')]), !amOut && el('div', { class: 'gap' }, role)];
 }
 
 export const VIEWS = { truth, imposter: odd('imposter'), question: odd('question'), number, mission, killer, charades, reverse, forbidden, spin, word, spectrum, lie, finger, movie, sound, never };

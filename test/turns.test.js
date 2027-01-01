@@ -42,12 +42,43 @@ for (const [game, options, holds] of [['charades', {}, (id, busy) => id === busy
     assert.equal(g.move('d', 'time'), false, 'the time is not up');
     clock += COUNT_IN + 60_000;
     assert.equal(g.move('d', 'time'), true);
+    if (game === 'forbidden') {
+      assert.deepEqual(g.seen().waiting, ['b', 'c', 'd'], 'the others check the words first');
+      assert.equal(g.move('a', 'check', { calls: [] }), false);
+      for (const id of ['b', 'c', 'd']) g.move(id, 'check', { calls: [] });
+    }
     assert.deepEqual(g.points(), [game === 'forbidden' ? 1 : 2, 0, 0, 0]);
     assert.deepEqual(g.seen().waiting, ['b'], 'the next player is up');
     g.move('a', 'goOn');
     assert.deepEqual(g.seen().waiting, ['c'], 'the host can skip somebody');
   });
 }
+
+test('forbidden words: a word counts as a slip when more than half of the others call it out', () => {
+  const g = play('forbidden', { seconds: 60 });
+  g.move('a', 'start');
+  ['got', 'got', 'got', 'got', 'slip'].forEach((what, n) => g.move('a', 'answer', { what, n }));
+  g.move('a', 'stop');
+  assert.deepEqual([g.seen().phase, g.seen().done.length, g.points()[0]], ['check', 5, 0]);
+  assert.equal(g.seen().done[0].item.enBanned.length, 4, 'everybody sees the banned words');
+  g.move('b', 'check', { calls: [0, 1, 4, 99, 'x'] });
+  assert.equal(g.move('b', 'check', { calls: [] }), false, 'only once');
+  assert.deepEqual(g.mine('b').calls, [0, 1]);
+  assert.ok(!('calls' in g.seen()) && g.mine('c').calls === undefined, 'nobody sees what the others call out');
+  g.move('c', 'check', { calls: [0] });
+  g.move('d', 'check', { calls: [2] });
+  assert.deepEqual(g.seen().last.done.map((d) => d.what), ['called', 'got', 'got', 'got', 'slip']);
+  assert.equal(g.points()[0], 1);
+  // The host goes on without the others: of one answer, one is more than half.
+  g.move('b', 'start'); g.move('b', 'answer', { what: 'got', n: 0 }); g.move('b', 'stop');
+  g.move('c', 'check', { calls: [0] });
+  assert.equal(g.move('c', 'goOn'), false);
+  g.move('a', 'goOn');
+  assert.deepEqual([g.seen().last.done[0].what, g.points()[1]], ['called', 0]);
+  // With nothing right there is nothing to check.
+  g.move('c', 'start'); g.move('c', 'stop');
+  assert.equal(g.seen().phase, 'ready');
+});
 
 test('spin: the bottle never picks the spinner, and the one it picks spins next', () => {
   const g = play('spin', { way: 'bottle' });
@@ -105,6 +136,15 @@ test('spectrum: the point stays hidden until every guess is in', () => {
   assert.deepEqual(g.points(), [3, 3, 0, 2]);
   assert.equal(g.seen().last.target, target);
   assert.deepEqual(g.seen().waiting, ['b']);
+});
+
+test('two lies and a truth: finding the truth scores', () => {
+  const g = play('lie', { way: 'oneTruth' });
+  assert.equal(g.seen().way, 'oneTruth');
+  g.move('a', 'tell', { lines: ['x', 'y', 'z'], lie: 2 });
+  g.move('b', 'vote', { n: 2 }); g.move('c', 'vote', { n: 0 }); g.move('d', 'vote', { n: 2 });
+  assert.deepEqual(g.points(), [1, 1, 0, 1]);
+  assert.equal(g.seen().way, 'oneTruth');
 });
 
 test('two truths and a lie: finding it scores, and so does fooling somebody', () => {

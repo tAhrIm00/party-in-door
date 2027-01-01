@@ -1,3 +1,5 @@
+import { addSeen, markOf, seenIn } from './seen.js';
+
 // Fair random whole number from 0 to max - 1.
 export function randomInt(max) {
   const limit = Math.floor(2 ** 32 / max) * max;
@@ -15,24 +17,26 @@ export function shuffle(items) {
   return out;
 }
 
-// Deals every item once before any repeats, and never the same item twice in a row. `items` is a list, or a function
-// that gives one. Items that arrived from the internet are marked `fresh` and come up early, about one card in four.
-export function createDeck(items) {
+// Deals items in a random order. None comes back until all the others have been dealt, apart from the oldest tenth, so that
+// the order is different every time. `items` is a list, or a function that gives one. `name` is the name of the list in
+// seen.js: decks with the same name share what they dealt, and it is remembered after the app is closed.
+// Items that arrived from the internet are marked `fresh` and come up early, about one card in three.
+export function createDeck(items, name) {
   const list = typeof items === 'function' ? items : () => items;
-  let pile = [];
-  let known;
-  let last;
-  const slipIn = (fresh) => { for (const item of shuffle(fresh)) pile.splice(pile.length - randomInt(Math.min(pile.length, fresh.length * 4) + 1), 0, item); };
+  const own = new Set();
   return () => {
-    const now = list();
-    if (!pile.length) {
-      pile = shuffle(now.filter((item) => !item.fresh));
-      slipIn(now.filter((item) => item.fresh));
-      if (pile.length > 1 && pile.at(-1) === last) pile.unshift(pile.pop());
-    } else if (now.length > known.size) slipIn(now.filter((item) => item.fresh && !known.has(item)));
-    if (now.length !== known?.size) known = new Set(now);
-    last = pile.pop();
-    return last;
+    const seen = name ? seenIn(name) : own;
+    const now = list().map((item) => ({ item, mark: markOf(item) }));
+    let left = now.filter(({ mark }) => !seen.has(mark));
+    if (!left.length) {
+      const order = new Map([...seen].map((mark, i) => [mark, i]));
+      left = now.sort((a, b) => order.get(a.mark) - order.get(b.mark)).slice(0, Math.max(1, Math.floor(now.length / 10)));
+    }
+    const fresh = left.filter(({ item }) => item.fresh);
+    const from = fresh.length && !randomInt(3) ? fresh : left;
+    const { item, mark } = from[randomInt(from.length)];
+    if (name) addSeen(name, mark); else { own.delete(mark); own.add(mark); }
+    return item;
   };
 }
 

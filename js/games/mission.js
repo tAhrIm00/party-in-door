@@ -8,7 +8,7 @@ import { award, peopleButtons, scoreList } from '../scores.js';
 import { cardButton, passPhone } from '../secret.js';
 import { MISSIONS } from '../content/missions.js';
 
-const deal = createDeck(MISSIONS);
+const deal = createDeck(MISSIONS, 'missions');
 
 // Missions last a whole party, so they are saved: { [player name]: { en, bn, state } }.
 // `state` is open, done, caught, or late when the group ended the missions first.

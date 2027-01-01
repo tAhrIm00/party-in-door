@@ -134,10 +134,20 @@ export function killer({ needPlayers, addPlayers }) {
   }
 
   const phases = {
+    // Everybody points at the same time, so the group decides together.
+    winkVote() {
+      const back = (text) => el('button', { class: 'btn', type: 'button', onclick: () => { round.phase = 'wink'; draw(); } }, t(text));
+      show(el('p', { class: 'big ask-big' }, t('pointNow')), el('p', { class: 'lead' }, t('mostVotes')), peopleButtons((name, i) => {
+        round.phase = 'wink';
+        if (i !== theKiller()) { toast(t('votedWrong', { name })); return leaveWink(i); }
+        round.byVote = true;
+        return end('village', playing().filter((n) => n !== i), 1);
+      }, isIn), el('div', { class: 'row gap' }, back('tieVote'), back('talkMore')));
+    },
     wink() {
       show(el('p', { class: 'lead' }, t('winkBoard')), el('ul', { class: 'board' }, round.people.map((name, i) => el('li', { class: isIn(i) ? '' : 'out' },
         el('button', { type: 'button', disabled: !isIn(i), onclick: () => askOut(i) }, playerEmoji(i), el('span', { class: 'said' }, el('span', { class: 'big' }, name), !isIn(i) && el('span', {}, t('isOut'))))))),
-        go(t('accuse'), accuse));
+        el('div', { class: 'row gap' }, el('button', { class: 'btn', type: 'button', onclick: accuse }, t('accuse'))), go(t('voteTogether'), () => { round.phase = 'winkVote'; draw(); }));
     },
     night() {
       show(news(), el('h2', { class: 'big ask-big' }, t('nightNumber', { n: num(round.night) })), el('p', { class: 'lead' }, t('nightRules')), go(t('startNight'), playNight));
@@ -152,7 +162,7 @@ export function killer({ needPlayers, addPlayers }) {
       const faces = wink ? [theKiller()] : roles.map((role, i) => (role === 'mafia' ? i : -1)).filter((i) => i >= 0);
       const names = faces.map((i) => people[i]).join(', ');
       show(el('div', { class: 'turn', role: 'status' }, el('div', { class: 'crowd' }, faces.map((i) => playerEmoji(i))), el('p', { class: 'big' }, names), el('p', { class: 'lead' }, t(wink ? 'killerWas' : 'mafiaWere'))),
-        el('p', { class: 'lead strong' }, wink ? t(side === 'mafia' ? 'killerWon' : scorers.length ? 'killerCaught' : 'killerSlipped', { name: people[scorers[0]] }) : t(`${side}Won`)),
+        el('p', { class: 'lead strong' }, wink ? t(round.byVote ? 'killerVoted' : side === 'mafia' ? 'killerWon' : scorers.length ? 'killerCaught' : 'killerSlipped', { name: people[scorers[0]] }) : t(`${side}Won`)),
         !wink && el('ul', { class: 'answers' }, people.map((name, i) => el('li', {}, el('span', {}, name), el('span', {}, t(`${roles[i]}Role`))))),
         scoreList('killer'), go(t('playAgain'), setup));
     },

@@ -26,6 +26,20 @@ export const secondsPicker = (changed) => el('div', { class: 'chips', role: 'gro
   class: 'btn small', type: 'button', 'aria-pressed': String(store.seconds === s), onclick: () => { store.seconds = s; save(); changed(); },
 }, t('seconds', { n: num(s) }))));
 
+// A word with the words that were not allowed next to it, if it has any.
+export const bannedToo = (item) => el('span', { class: 'said' }, el('span', {}, item[store.lang]), item[`${store.lang}Banned`] && el('small', {}, item[`${store.lang}Banned`].join(', ')));
+
+// The others check a round of forbidden words. They tap the words where a banned word was said.
+//   can: for every item, whether it can still be called out.  called(): the places of the ones they tapped
+export function callList(items, can) {
+  const on = new Set();
+  return { called: () => [...on], node: el('ul', { class: 'calls' }, items.map((item, i) => can[i] && el('li', {}, el('button', { class: 'btn', type: 'button', 'aria-pressed': 'false', onclick: ({ currentTarget }) => {
+    if (!on.delete(i)) on.add(i);
+    currentTarget.setAttribute('aria-pressed', String(on.has(i)));
+    currentTarget.lastChild.textContent = on.has(i) ? t('saidIt') : '';
+  } }, bannedToo(item), el('span', { class: 'strong' }))))) };
+}
+
 // One timed round: a word at a time, with buttons for got it and pass.
 //   banned: shows the words that may not be said, and a button for slips
 //   ways: ways to play, which the group picks from when there are two
@@ -137,14 +151,24 @@ export function timedGame({ key, color, deal, picksPacks, banned, ways = [{ id: 
         stop();
         if (ends) play('end');
         dialog.close();
-        if (ends) results(answers, actor); else setup();
+        if (!ends) setup(); else if (banned && answers.some((a) => a.kind === 'got')) check(answers); else results(answers, actor);
       }
       countIn(3);
     }
 
+    // Everybody looks at the words together before the points are given.
+    function check(answers) {
+      const list = callList(answers.map((a) => a.item), answers.map((a) => a.kind === 'got'));
+      const checked = () => { list.called().forEach((i) => { answers[i].kind = 'called'; }); results(answers); };
+      main.replaceChildren(el('div', { class: 'turn', role: 'status' }, scoring && playerEmoji(turn), el('p', { class: 'big' }, scoring ? t('didTheyCheat', { name: people[turn] }) : t('didYouCheat'))),
+        el('p', { class: 'lead' }, t('tapCheats')), list.node, el('div', { class: 'sticky' }, el('button', { class: 'btn solid go', type: 'button', onclick: checked }, t('checked'))));
+      scrollTo(0, 0);
+    }
+
     function results(answers, actor) {
-      const count = (kind) => answers.filter((a) => a.kind === kind).length;
-      const score = Math.max(0, count('got') - count('slip'));
+      const count = (...kinds) => answers.filter((a) => kinds.includes(a.kind)).length;
+      const slips = count('slip', 'called');
+      const score = Math.max(0, count('got') - slips);
       if (scoring) {
         addPoints(key, people[turn], score);
         if (actor) answers.filter((a) => a.kind === 'got').forEach((a) => addPoints(key, people[a.who]));
@@ -152,9 +176,9 @@ export function timedGame({ key, color, deal, picksPacks, banned, ways = [{ id: 
       }
       const again = el('button', { class: 'btn solid go', type: 'button', onclick: setup }, scoring ? t('nextUp', { name: people[turn] }) : t('playAgain'));
       main.replaceChildren(...[
-        el('div', { class: 'turn', role: 'status' }, el('p', { class: 'big' }, t('right', { n: num(count('got')) })), banned && count('slip') ? el('p', {}, t('slips', { n: num(count('slip')) })) : ''),
+        el('div', { class: 'turn', role: 'status' }, el('p', { class: 'big' }, t('right', { n: num(count('got')) })), slips ? el('p', {}, t('slips', { n: num(slips) })) : ''),
         scoring && scoreList(key),
-        el('ul', { class: 'answers' }, answers.map(({ item, kind }) => el('li', { class: kind }, el('span', {}, item[store.lang]), el('span', {}, t(`${kind}Flash`))))),
+        el('ul', { class: 'answers' }, answers.map(({ item, kind }) => el('li', { class: kind }, bannedToo(item), el('span', {}, t(`${kind}Flash`))))),
         el('div', { class: 'sticky' }, again),
       ].filter(Boolean));
       scrollTo(0, 0);
@@ -169,4 +193,4 @@ export function timedGame({ key, color, deal, picksPacks, banned, ways = [{ id: 
 const dealWord = packDealer(WORDS, 'packs');
 export const charades = timedGame({ key: 'charades', color: 'yellow', deal: dealWord, picksPacks: true, ways: [{ id: 'act' }, { id: 'forehead', actor: true, tilt: true }] });
 export const reverse = timedGame({ key: 'reverse', color: 'pink', deal: dealWord, picksPacks: true });
-export const forbidden = timedGame({ key: 'forbidden', color: 'green', deal: createDeck(FORBIDDEN), banned: true });
+export const forbidden = timedGame({ key: 'forbidden', color: 'green', deal: createDeck(FORBIDDEN, 'forbidden'), banned: true });

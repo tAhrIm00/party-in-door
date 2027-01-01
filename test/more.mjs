@@ -57,6 +57,11 @@ export async function moreGames({ page, shot, size, lang }) {
   await page.click('.go');
   assert.deepEqual(await points(), [2, 1, 0, 0], label);
   await shot('lie-points');
+  await page.click('.go');
+  await page.click('.ways button:nth-child(2)');
+  await shot('lie-two-lies');
+  await page.click('.go');
+  await shot('lie-two-lies-found');
 
   // Guess the spectrum.
   await visit('guess-the-spectrum');

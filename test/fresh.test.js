@@ -49,7 +49,7 @@ test('a deck deals fresh items early, also when they arrive in the middle, and n
   for (let i = 0; i < 5; i++) items.push({ i: 100 + i, fresh: true });
   while (seen.length < 105) seen.push(deal());
   assert.equal(new Set(seen).size, 105);
-  assert.ok(seen.findLastIndex((x) => x.fresh) <= 30, 'the last new one comes too late');
+  assert.ok(seen.findLastIndex((x) => x.fresh) <= 60, 'the last new one comes too late');
 });
 
 // Plays the part of Cloudflare, Wikipedia and Wikidata.

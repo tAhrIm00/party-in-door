@@ -1,6 +1,8 @@
 // Words for charades, reverse charades and the random word game. The rules for prompts in the README
 // apply here too. Titles and names are used as plain text only, with no pictures.
-// To add a pack: add its words here and its name to i18n.js as `pack_<id>`.
+// More words for these packs are in more-words.js. To add a pack: add its words here and its name to i18n.js as `pack_<id>`.
+import { MORE } from './more-words.js';
+
 const PACKS = {
   actions: [
     ['Brushing your teeth', 'দাঁত মাজা'], ['Taking a selfie', 'সেলফি তোলা'], ['Riding a rickshaw', 'রিকশায় চড়া'], ['Making roti', 'রুটি বানানো'],
@@ -168,4 +170,4 @@ const PACKS = {
   ],
 };
 
-export const WORDS = Object.fromEntries(Object.entries(PACKS).map(([pack, list]) => [pack, list.map(([en, bn]) => ({ pack, en, bn }))]));
+export const WORDS = Object.fromEntries(Object.entries(PACKS).map(([pack, list]) => [pack, [...list, ...(MORE[pack] ?? [])].map(([en, bn]) => ({ pack, en, bn }))]));

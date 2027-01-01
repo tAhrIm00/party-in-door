@@ -3,16 +3,11 @@ import { t } from './i18n.js';
 import { store, save } from './store.js';
 import { createDeck } from './random.js';
 
-// Deals from every chosen pack mixed together. The pile is kept, so words do not repeat between rounds.
-export function packDealer(packs, setting) {
-  let key;
-  let deal;
-  return () => {
-    const chosen = store[setting].filter((id) => packs[id]);
-    if (key !== chosen.join()) { key = chosen.join(); deal = createDeck(() => (chosen.length ? chosen : Object.keys(packs)).flatMap((id) => packs[id])); }
-    return deal();
-  };
-}
+// Deals from every chosen pack mixed together. Words do not repeat between rounds, or between games that use the same packs.
+export const packDealer = (packs, setting) => createDeck(() => {
+  const chosen = store[setting].filter((id) => packs[id]);
+  return (chosen.length ? chosen : Object.keys(packs)).flatMap((id) => packs[id]);
+}, setting);
 
 // Buttons that switch packs on and off. The last one stays on, so there is always something to deal.
 export function packPicker(packs, setting, changed = () => {}) {

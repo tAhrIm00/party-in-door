@@ -10,17 +10,26 @@ import { scaleLine, scaleSlider } from '../scale.js';
 import { SPIN_MS, bottleScene, turnTo, wheelScene } from '../games/spin.js';
 import { WHEEL } from '../content/prompts.js';
 import { TOPICS } from '../content/ideas.js';
+import { lieText } from '../games/lie.js';
+import { bannedToo, callList } from '../games/round.js';
 import { big, button, face, go, lead, say, whileShown } from './parts.js';
 
 // Charades, reverse charades, forbidden words and making sounds. `id` starts the names of their texts.
 export const timed = (id) => ({ game, secret, me, people, who, waiting, send, scores, now, won }) => {
   const busy = people[game.turn];
   const mine = busy.id === me;
+  // What happened to each word, with the words that were not allowed.
+  const wordsIn = (done) => el('ul', { class: 'answers' }, done.map((d) => el('li', { class: d.what }, bannedToo(d.item), el('span', {}, t(`${d.what}Flash`)))));
+  if (game.phase === 'check') {
+    if (!waiting) return [face(busy, lead(t(mine ? 'theyCheck' : 'checkSent'), 'strong')), wordsIn(game.done)];
+    const list = callList(game.done.map((d) => d.item), game.done.map((d) => d.what === 'got'));
+    return [face(busy, lead(t('didTheyCheat', { name: busy.name }), 'strong')), lead(t('tapCheats')), el('p', { class: 'note' }, t('mostAgree')), list.node, go(t('checked'), () => send({ kind: 'check', calls: list.called() }))];
+  }
   if (game.phase === 'ready') {
     const { last } = game;
-    const slips = last?.done.filter((d) => d.what === 'slip').length;
+    const slips = last?.done.filter((d) => ['slip', 'called'].includes(d.what)).length;
     const before = last && [won ? null : face(who(last.who), lead(t('right', { n: num(last.done.filter((d) => d.what === 'got').length) }), 'strong')), slips > 0 && lead(t('slips', { n: num(slips) }), 'center'), scores(),
-      last.done.length > 0 && el('details', {}, el('summary', {}, t('seeWords')), el('ul', { class: 'answers' }, last.done.map((d) => el('li', { class: d.what }, el('span', {}, say(d.item)), el('span', {}, t(`${d.what}Flash`))))))];
+      last.done.length > 0 && el('details', { open: id === 'forbidden' }, el('summary', {}, t('seeWords')), wordsIn(last.done))];
     if (won) return before;
     return [...(before ?? []), el('div', { class: before ? 'gap' : '' }, face(busy, lead(t(mine ? 'turn' : 'upNext')))), lead(t(mine ? `${id}Do` : `${id}Watch`, { name: busy.name })),
       waiting && go(t('start'), () => send({ kind: 'start' }))];
@@ -127,25 +136,26 @@ export function spectrum(ctx) {
       el('div', { class: 'row gap' }, el('button', { class: 'btn solid', type: 'submit' }, t('sendClue')), button(t('otherScale'), () => send({ kind: 'swap' }))))];
 }
 
-const dealTopic = createDeck(TOPICS);
+const dealTopic = createDeck(TOPICS, 'topics');
 export function lie({ game, secret, me, people, who, waiting, send, scores, won }) {
   const teller = people[game.turn];
+  const tell = lieText(game.way);
   if (game.phase === 'vote') {
     const lines = (tap) => el('div', { class: 'options' }, game.lines.map((line, n) => (tap ? button(line, () => send({ kind: 'vote', n }), 'white') : el('p', { class: n === secret.vote ? 'mark' : '' }, line))));
-    const top = face(teller, lead(t(teller.id === me ? 'theyVote' : 'whichLie')));
+    const top = face(teller, lead(tell(teller.id === me ? 'theyVote' : 'whichLie')));
     return waiting ? [top, lines(true)] : [top, lines(false), teller.id !== me && lead(t('voteSent'), 'strong')];
   }
   const { last } = game;
-  const before = last ? [face(who(last.who), lead(t('lieWas'))),
+  const before = last ? [face(who(last.who), lead(tell('lieWas'))),
     el('div', { class: 'options' }, last.lines.map((line, n) => el('div', { class: n === last.lie ? 'mark' : '' }, el('p', {}, line), el('div', { class: 'tiny' }, people.filter((p) => last.votes[p.id] === n).map((p) => playerEmoji(p.seat)))))),
-    lead(last.fooled ? t('fooled', { name: who(last.who).name, points: pointsText(last.fooled) }) : t('fooledNobody', { name: who(last.who).name }), 'strong'), scores()] : [];
+    lead(last.fooled ? t('fooled', { name: who(last.who).name, points: pointsText(last.fooled) }) : tell('fooledNobody', { name: who(last.who).name }), 'strong'), scores()] : [];
   if (won) return before;
-  if (!waiting) return [...before, el('div', { class: before.length ? 'gap' : '' }, face(teller, lead(t('writesLie'))))];
+  if (!waiting) return [...before, el('div', { class: before.length ? 'gap' : '' }, face(teller, lead(tell('writesLie'))))];
   let wrong;
   const note = el('p', { class: 'note', role: 'status' });
   const rows = [0, 1, 2].map((n) => {
     const input = el('input', { id: `line-${n}`, maxlength: 80, autocomplete: 'off', placeholder: t('sentence', { n: num(n + 1) }), 'aria-label': t('sentence', { n: num(n + 1) }) });
-    const mark = el('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false', onclick: () => { wrong = n; rows.forEach((row, i) => row.mark.setAttribute('aria-pressed', i === n)); } }, t('theLie'));
+    const mark = el('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false', onclick: () => { wrong = n; rows.forEach((row, i) => row.mark.setAttribute('aria-pressed', i === n)); } }, tell('theLie'));
     return { input, mark };
   });
   const topic = el('span', {}, say(dealTopic()));
@@ -153,10 +163,10 @@ export function lie({ game, secret, me, people, who, waiting, send, scores, won 
     event.preventDefault();
     const empty = rows.find(({ input }) => !input.value.trim());
     if (empty) { note.textContent = t('needThree'); empty.input.focus(); return; }
-    if (wrong === undefined) { note.textContent = t('needLie'); return; }
+    if (wrong === undefined) { note.textContent = tell('needLie'); return; }
     send({ kind: 'tell', lines: rows.map(({ input }) => input.value), lie: wrong });
   };
-  return [...before, el('div', { class: before.length ? 'gap' : '' }, face(teller, lead(t('turn')))), lead(t('lieRoom')),
+  return [...before, el('div', { class: before.length ? 'gap' : '' }, face(teller, lead(t('turn')))), lead(tell('lieRoom')),
     el('p', { class: 'idea' }, `${t('idea')} `, topic, ' ', button(t('another'), () => { topic.textContent = say(dealTopic()); }, 'small')),
     el('form', { class: 'answer lines gap', onsubmit: submit }, rows.map(({ input, mark }) => el('div', {}, input, mark)), note, el('div', { class: 'sticky' }, el('button', { class: 'btn solid go', type: 'submit' }, t('sendThem'))))];
 }

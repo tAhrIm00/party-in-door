@@ -6,7 +6,7 @@ import { goalOf } from '../goal.js';
 import { manyFaces, openWinner, standings } from '../scores.js';
 import { NEVER } from '../content/never.js';
 
-const deal = createDeck(NEVER);
+const deal = createDeck(NEVER, 'never');
 let card;
 
 // Everybody starts with the same number of fingers and loses one for each thing they have done.

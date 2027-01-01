@@ -22,4 +22,12 @@ export const notReady = (data, inside) => {
 };
 export const allReady = (data, inside) => inside.every((id) => data.ready.includes(id));
 
+// With a talk timer, `talk` is how many seconds the group may talk, and `ends` is when the vote starts by itself.
+// Phones agree on the time to within a moment.
+export function startTalk(data, now) {
+  if (data.talk) data.ends = now + data.talk * 1000;
+  return data;
+}
+export const talkIsOver = (data, now) => Boolean(data.ends) && now >= data.ends - 800;
+
 export const missing = (ids, given) => ids.filter((id) => given[id] === undefined);

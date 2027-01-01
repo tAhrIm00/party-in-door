@@ -10,6 +10,7 @@ import { playerEmoji } from '../emoji.js';
 import { openDialog } from '../dialog.js';
 import { guessPicker, questionCounter } from '../games/number.js';
 import { faceButtons, pointsText } from '../scores.js';
+import { talkClock } from '../talk.js';
 import { big, button, except, face, go, lead, myCard, say, whileShown } from './parts.js';
 import { charades, forbidden, lie, reverse, spectrum, spin, word } from './views-turns.js';
 import { finger, movie, never, sound } from './views-all.js';
@@ -43,36 +44,50 @@ function odd(key) {
       if (!ctx.waiting) return [lead(t('voteSent'), 'strong')];
       return [big(t(key === 'question' ? 'whoHadOther' : 'whoIsImposter'), 'ask-big'), lead(t('tapVote')), faceButtons(except(people, me), (p) => send({ kind: 'vote', id: p.id })), key !== 'question' && el('div', { class: 'gap' }, card())];
     }
+    if (game.phase === 'steal') {
+      if (!secret.choices) return [face(who(game.odd), lead(t('wasCaught'), 'strong')), lead(t('theyPick'))];
+      return [face(who(me), lead(t('caughtYou'), 'strong')), lead(t('stealHow')), el('div', { class: 'options two' }, secret.choices.map((word, n) => button(say(word), () => send({ kind: 'steal', n }), 'white')))];
+    }
     const { name } = who(game.odd);
-    return [face(who(game.odd), lead(t(`${key}Was`))), lead(game.voted === game.odd ? t('oddCaught') : t('oddEscaped', { name }), 'strong'), votes(ctx),
+    return [face(who(game.odd), lead(t(`${key}Was`))), lead(game.stolen ? t('stole', { name }) : game.voted === game.odd ? t('oddCaught') : t('oddEscaped', { name }), 'strong'),
+      game.picked && !game.stolen && lead(t('pickedWrong', { name, word: say(game.picked) })), votes(ctx),
       el('dl', { class: 'reveal' }, el('dt', {}, t(`${key}Common`)), el('dd', { class: 'big' }, say(game.common)),
         el('dt', {}, t(`${key}Odd`, { name })), el('dd', { class: 'big' }, game.other ? say(game.other) : t('noWord'))), scores()];
   };
 }
 
+// Every phone says when the time is up. The host's comes first, and the others only speak when it does not.
+const voteClock = ({ game, isHost, now, send }) => game.ends && talkClock(game.ends, now, () => { if (isHost || now() > game.ends + 3000) send({ kind: 'time' }); });
+
 // Everybody taps this, and the vote starts when all of them are ready.
-function readyToVote({ game, me, send }, inside) {
+function readyToVote(ctx, inside) {
+  const { game, me, send } = ctx;
   const ready = game.ready.includes(me);
   const names = inside.filter((p) => game.ready.includes(p.id));
-  return el('div', { class: 'ready' }, el('div', { class: 'row' }, button(t(ready ? 'notReady' : 'readyVote'), () => send({ kind: 'ready', on: !ready }), ready ? '' : 'solid')),
+  return el('div', { class: 'ready' }, voteClock(ctx), el('div', { class: 'row' }, button(t(ready ? 'notReady' : 'readyVote'), () => send({ kind: 'ready', on: !ready }), ready ? '' : 'solid')),
     el('p', { class: 'note', role: 'status' }, t('readyCount', { n: num(names.length), all: num(inside.length) })), el('div', { class: 'tiny' }, names.map((p) => playerEmoji(p.seat))));
 }
 
 // A guess that is half made and the count of questions stay when the page is drawn again.
 let picked = {};
-function keepPicker({ game: { round, most }, secret, send }) {
-  if (picked.round !== round) picked = { round, picker: guessPicker(most), counter: questionCounter(secret.asked, (n) => send({ kind: 'asked', n })) };
+function keepPicker({ game, me, send }) {
+  const { round, most } = game;
+  if (picked.round !== round) picked = { round, picker: guessPicker(most), counter: questionCounter(game.asked[me] ?? 0, (n) => send({ kind: 'asked', n })) };
   return picked;
 }
 function number(ctx) {
   const { game, secret, me, people, who, waiting, send, scores } = ctx;
-  const asked = (id) => t(game.asked[id] === 1 ? 'oneQuestion' : 'someQuestions', { n: num(game.asked[id]) });
+  const asked = (id, counts = game.asked) => t(counts[id] === 1 ? 'oneQuestion' : 'someQuestions', { n: num(counts[id]) });
   if (game.phase === 'result') {
     return [lead(t('allNumbers'), 'strong'), el('ul', { class: 'scores' }, people.map((p) => el('li', {}, playerEmoji(p.seat),
       el('span', { class: 'said' }, el('span', { class: 'big' }, `${p.name}: ${num(game.numbers[p.id])}`),
-        el('span', {}, [game.guesses[p.id] === null ? t('noGuess') : t('theySaid', { n: num(game.guesses[p.id]) }), pointsText(game.earned[p.id]), asked(p.id)].join(' · ')))))), el('h2', {}, t('scores')), scores()];
+        el('span', {}, [game.guesses[p.id] === null ? t('noGuess') : t('theySaid', { n: num(game.guesses[p.id]) }), pointsText(game.earned[p.id]), asked(p.id), game.bonus[p.id] > 0 && t('fewQuestions', { n: num(game.bonus[p.id]) })].filter(Boolean).join(' · ')))))), el('h2', {}, t('scores')), scores()];
   }
-  const others = el('ul', { class: 'numbers' }, except(people, me).map((p) => el('li', {}, playerEmoji(p.seat), el('span', { class: 'big' }, num(secret.numbers[p.id])), el('span', {}, p.name))));
+  const others = el('ul', { class: 'numbers' }, except(people, me).map((p) => {
+    const count = el('small');
+    whileShown(count, () => { const text = asked(p.id, ctx.latest().asked); if (count.textContent !== text) count.textContent = text; });
+    return el('li', {}, playerEmoji(p.seat), el('span', { class: 'big' }, num(secret.numbers[p.id])), el('span', {}, p.name), count);
+  }));
   const rules = lead(t('othersNumbers', { most: num(game.most) }));
   if (!waiting) return [rules, others, lead(t('guessSent'), 'strong')];
   const { picker, counter } = keepPicker(ctx);

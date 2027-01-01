@@ -129,7 +129,14 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
   const other = phones.find((p) => p !== odd);
   await each((one) => one.tap(one === odd ? other.name : odd.name));
   await each((one) => one.page.waitForSelector(`.turn :text("${odd.name}")`));
-  await each((one) => one.see('oddCaught'));
+  // Only the imposter's phone has the words to pick from. Everybody else waits.
+  await odd.page.waitForSelector('.options button:nth-child(12)');
+  await odd.page.screenshot({ path: `test/shots/${size}-${lang}-room-imposter-steal.png` });
+  assert.equal(await other.page.locator('.options').count(), 0);
+  await other.see('theyPick');
+  await other.page.screenshot({ path: `test/shots/${size}-${lang}-room-imposter-steal-wait.png` });
+  await odd.page.click('.options button:nth-child(1)');
+  await each((one) => one.page.waitForSelector('.reveal'));
   await shot('room-imposter-result');
 
   // Odd question: typing survives other people's answers. A reload brings the same player back.
@@ -165,6 +172,7 @@ export async function roomGames({ page, shot, size, lang, newPhone }) {
   await page.fill('.typed', '640');
   // Somebody else's tap does not change what is half typed.
   await by('Nila').press('iAsked');
+  await page.waitForFunction(() => /[1১]/.test(document.querySelector('.numbers li small').textContent));
   await by('Nila').press('thatsIt');
   await by('Nila').see('guessSent');
   assert.equal(await page.inputValue('.typed'), '640');

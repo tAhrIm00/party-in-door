@@ -212,6 +212,7 @@ h2 { font-size: 22px; font-weight: 700; line-height: 1.25; margin: 26px 0 12px; 
 .guess { text-align: center; width: 100%; } .guess .typed { width: 100%; max-width: 300px; font-size: 84px; line-height: 1.1; text-align: center; border: 0; border-bottom: 4px solid var(--navy); border-radius: 0; background: transparent; padding: 0; margin-bottom: 10px; }
 .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; } .steps .btn { padding-inline: 4px; }
 .counter { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 12px; margin: 16px 0; } .counter .btn.small { width: 52px; padding: 0; font-size: 26px; } .counter p { min-width: 110px; margin: 0; font-size: 20px; }
+.talk { font-size: 20px; margin: 0 0 14px; font-variant-numeric: tabular-nums; } .numbers small { display: block; font-size: 15px; }
 .ready { text-align: center; margin-top: 20px; } .ready .note { margin: 10px 0 0; }
 .calls { list-style: none; display: grid; gap: 12px; margin: 16px 0 24px; } .calls .btn { width: 100%; height: auto; min-height: 72px; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
 .calls .btn[aria-pressed=true] { background: var(--navy); color: var(--white); }

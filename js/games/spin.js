@@ -4,13 +4,13 @@ import { store, save } from '../store.js';
 import { randomInt, createDeck, wheelAngle, bottleAngle } from '../random.js';
 import { playerEmoji } from '../emoji.js';
 import { award } from '../scores.js';
-import { DARES, WHEEL } from '../content/prompts.js';
+import { DARES, WHEEL, ofLevel } from '../content/prompts.js';
 
 const COLORS = ['orange', 'blue', 'yellow', 'pink', 'green'];
 const FILL = { orange: ['#ff5a3c', '#10214f'], blue: ['#1f47d6', '#fff'], yellow: ['#ffc93c', '#10214f'], pink: ['#ff9ec4', '#10214f'], green: ['#0a6b58', '#fff'], violet: ['#6a2fb5', '#fff'] };
 export const MAX_SLICES = 12;
 export const SPIN_MS = 3700;
-const deal = createDeck(DARES, 'dares');
+const deal = createDeck(() => ofLevel(DARES, 'easy'), 'dares');
 let mode = 'bottle';
 
 // The last slot sits next to the first, so it needs its own colour when they would match.

@@ -1,14 +1,14 @@
 // Room games where everybody plays at the same time. engine.js explains what every game has.
 import { createDeck, shuffle } from '../random.js';
 import { packDealer } from '../packs.js';
-import { DARES } from '../content/prompts.js';
+import { DARES, ofLevel } from '../content/prompts.js';
 import { MOVIES } from '../content/movies.js';
 import { NEVER } from '../content/never.js';
 import { SOUNDS, SOUNDS_TO_MAKE, SOUND_LIST } from '../content/sounds.js';
 import { missing, pickOne } from './help.js';
 import { timed } from './rules-turns.js';
 
-const dealDare = createDeck(DARES, 'dares');
+const dealDare = createDeck(() => ofLevel(DARES, 'easy'), 'dares');
 export const finger = {
   least: 2,
   begin: () => ({ phase: 'in', inside: {} }),

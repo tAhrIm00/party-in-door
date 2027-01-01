@@ -24,6 +24,10 @@ export function numberPoints(number, guess, most = 100) {
   return off <= most * 0.15 ? 1 : 0;
 }
 
+// A right or close guess is worth more after only a few questions. The questions have to be counted for that.
+const few = (most) => (most === 100 ? [3, 6] : [5, 10]);
+export const questionBonus = (asked, points, most = 100) => (points && asked ? few(most).filter((limit) => asked <= limit).length : 0);
+
 // Choosing a number: type it, slide to it, or go one step at a time. Returns the element and a function that gives the number.
 export function guessPicker(most, style = '') {
   let value = most / 2;
@@ -108,13 +112,15 @@ export function number({ onLeave, needPlayers }) {
 
   function result(secret, said, most, asked) {
     const name = people[turn];
-    const points = numberPoints(secret, said, most);
+    const close = numberPoints(secret, said, most);
+    const bonus = questionBonus(asked, close, most);
+    const points = close + bonus;
     addPoints('number', name, points);
     const at = turn;
     turn = (turn + 1) % people.length;
     main.replaceChildren(
       el('div', { class: 'turn', role: 'status' }, playerEmoji(at), el('p', { class: 'lead' }, t('numberWas', { name })), el('p', { class: 'big' }, num(secret)),
-        el('p', { class: 'lead' }, t(points === 3 ? 'spotOn' : 'saidNumber', { n: num(said) })), el('p', { class: 'lead strong' }, pointsText(points)), el('p', { class: 'lead' }, t(asked === 1 ? 'oneQuestion' : 'someQuestions', { n: num(asked) }))),
+        el('p', { class: 'lead' }, t(points === 3 ? 'spotOn' : 'saidNumber', { n: num(said) })), el('p', { class: 'lead strong' }, pointsText(points)), el('p', { class: 'lead' }, t(asked === 1 ? 'oneQuestion' : 'someQuestions', { n: num(asked) })), bonus > 0 && el('p', { class: 'note' }, t('fewQuestions', { n: num(bonus) }))),
       scoreList('number'), go(t('nextUp', { name: people[turn] }), setup));
     scrollTo(0, 0);
   }

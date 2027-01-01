@@ -7,6 +7,7 @@ import { openDialog, toast } from '../dialog.js';
 import { addPoints, peopleButtons, scoreList } from '../scores.js';
 import { cardButton, passPhone, samePeople } from '../secret.js';
 import { chosenWay, wayPicker } from '../ways.js';
+import { talkClock, talkPicker } from '../talk.js';
 
 const WAYS = [{ id: 'wink', least: 4 }, { id: 'mafia', least: 5 }];
 const COLOR = 'green';
@@ -40,15 +41,20 @@ export function killer({ needPlayers, addPlayers }) {
     const enough = store.players.length >= way.least;
     show(wayPicker('killer', WAYS, setup), el('p', { class: 'lead' }, t(`${way.id}Rules`)), el('p', { class: 'note' }, t(`${way.id}Points`)),
       !enough && el('p', { class: 'lead strong' }, t('needPlayers', { n: num(way.least) })),
+      enough && el('h2', {}, t('talkTime')), enough && talkPicker(setup), enough && el('p', { class: 'note' }, t('talkHow')),
       enough ? go(t('start'), way.id === 'wink' ? startWink : startMafia) : go(t('addPlayers'), addPlayers));
   }
+
+  // With a talk timer, a wink game goes to the vote when the time is up. In mafia it says that it is time to vote.
+  const startTalk = () => { round.ends = store.talk ? Date.now() + store.talk * 1000 : undefined; };
+  const clock = (over) => round.ends && talkClock(round.ends, Date.now, over);
 
   // Wink murder
   function startWink() {
     const people = [...store.players];
     const fresh = { people, phase: 'wink', out: [], roles: people.map(() => 'safe') };
     fresh.roles[randomInt(people.length)] = 'killer';
-    passPhone({ color: COLOR, people: people.map((_, i) => i), done: () => { round = fresh; draw(); }, card: (i, next) => [
+    passPhone({ color: COLOR, people: people.map((_, i) => i), done: () => { round = fresh; startTalk(); draw(); }, card: (i, next) => [
       el('p', { class: 'big' }, t(`${fresh.roles[i]}Role`)), el('p', { class: 'lead' }, t(`${fresh.roles[i]}Job`)), el('div', { class: 'row' }, cardButton(t('hideIt'), next)),
     ] });
   }
@@ -105,6 +111,7 @@ export function killer({ needPlayers, addPlayers }) {
       if (target === saved) round.news = { kind: 'quiet' };
       else { round.out.push(target); round.news = { kind: 'killed', i: target }; }
       round.phase = 'day';
+      startTalk();
       checkMafia();
     } });
   }
@@ -136,16 +143,17 @@ export function killer({ needPlayers, addPlayers }) {
   const phases = {
     // Everybody points at the same time, so the group decides together.
     winkVote() {
-      const back = (text) => el('button', { class: 'btn', type: 'button', onclick: () => { round.phase = 'wink'; draw(); } }, t(text));
+      const back = (text) => el('button', { class: 'btn', type: 'button', onclick: () => { round.phase = 'wink'; startTalk(); draw(); } }, t(text));
       show(el('p', { class: 'big ask-big' }, t('pointNow')), el('p', { class: 'lead' }, t('mostVotes')), peopleButtons((name, i) => {
         round.phase = 'wink';
+        startTalk();
         if (i !== theKiller()) { toast(t('votedWrong', { name })); return leaveWink(i); }
         round.byVote = true;
         return end('village', playing().filter((n) => n !== i), 1);
       }, isIn), el('div', { class: 'row gap' }, back('tieVote'), back('talkMore')));
     },
     wink() {
-      show(el('p', { class: 'lead' }, t('winkBoard')), el('ul', { class: 'board' }, round.people.map((name, i) => el('li', { class: isIn(i) ? '' : 'out' },
+      show(clock(() => { if (!document.querySelector('dialog[open]')) { round.phase = 'winkVote'; draw(); } }), el('p', { class: 'lead' }, t('winkBoard')), el('ul', { class: 'board' }, round.people.map((name, i) => el('li', { class: isIn(i) ? '' : 'out' },
         el('button', { type: 'button', disabled: !isIn(i), onclick: () => askOut(i) }, playerEmoji(i), el('span', { class: 'said' }, el('span', { class: 'big' }, name), !isIn(i) && el('span', {}, t('isOut'))))))),
         el('div', { class: 'row gap' }, el('button', { class: 'btn', type: 'button', onclick: accuse }, t('accuse'))), go(t('voteTogether'), () => { round.phase = 'winkVote'; draw(); }));
     },
@@ -153,7 +161,7 @@ export function killer({ needPlayers, addPlayers }) {
       show(news(), el('h2', { class: 'big ask-big' }, t('nightNumber', { n: num(round.night) })), el('p', { class: 'lead' }, t('nightRules')), go(t('startNight'), playNight));
     },
     day() {
-      show(news(), el('p', { class: 'lead' }, t('dayRules')), el('h2', {}, t('whoGoes')), peopleButtons((_, i) => votedOut(i), isIn),
+      show(news(), clock(() => {}), el('p', { class: 'lead' }, t('dayRules')), el('h2', {}, t('whoGoes')), peopleButtons((_, i) => votedOut(i), isIn),
         el('div', { class: 'row gap' }, el('button', { class: 'btn', type: 'button', onclick: () => votedOut() }, t('nobody'))));
     },
     over() {

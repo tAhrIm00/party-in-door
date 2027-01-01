@@ -23,6 +23,7 @@ export const store = {
   news: true,
   movies: ids(saved.movies, ['hollywood', 'bollywood', 'bangla', 'animated']),
   seconds: [60, 90, 120].includes(saved.seconds) ? saved.seconds : 60,
+  talk: [60, 120, 180, 300].includes(saved.talk) ? saved.talk : 0,
   ways: saved.ways && typeof saved.ways === 'object' ? saved.ways : {},
   missions: saved.missions && typeof saved.missions === 'object' ? saved.missions : {},
   goals: Object.fromEntries(Object.entries(saved.goals ?? {}).filter(([, n]) => Number.isInteger(n) && n >= 0 && n < 100)),

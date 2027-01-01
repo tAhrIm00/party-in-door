@@ -7,12 +7,14 @@ import { playerEmoji } from '../emoji.js';
 import { openDialog, toast } from '../dialog.js';
 import { openBoard, scoreRows } from '../scores.js';
 import { chosenWay, wayPicker } from '../ways.js';
+import { LEVELS } from '../games/truth.js';
 import { packPicker } from '../packs.js';
 import { goalOf, goalPicker, goalText } from '../goal.js';
 import { wheelEditor, wheelLabels } from '../games/spin.js';
 import { secondsPicker } from '../games/round.js';
 import { play } from '../sound.js';
 import { latestSeen, learnSeen } from '../seen.js';
+import { HAS_TALK, talkPicker } from '../talk.js';
 import { WORDS } from '../content/words.js';
 import { MOVIES } from '../content/movies.js';
 import { RULES, act, begin, clearScores, newRoom, publicState, secretState } from './engine.js';
@@ -22,7 +24,7 @@ import { VIEWS } from './views.js';
 export { roomsWork };
 export const ROOM_GAMES = Object.keys(RULES);
 const ways = (...ids) => ids.map((id) => ({ id }));
-const WAYS = { imposter: ways('otherWord', 'noWord'), killer: ways('wink', 'mafia'), spin: ways('bottle', 'wheel'), number: ways('toThousand', 'toHundred'), lie: ways('oneLie', 'oneTruth'), sound: ways('hear', 'make'), word: ways('allSee', 'oneSees') };
+const WAYS = { truth: LEVELS, imposter: ways('otherWord', 'noWord'), killer: ways('wink', 'mafia'), spin: ways('bottle', 'wheel'), number: ways('toThousand', 'toHundred'), lie: ways('oneLie', 'oneTruth'), sound: ways('hear', 'make'), word: ways('allSee', 'oneSees') };
 // Which of the host's settings each game uses.
 const isTimed = ({ game, way }) => ['charades', 'reverse', 'forbidden'].includes(game) || way === 'make';
 const PACKS = { imposter: [WORDS, 'packs'], charades: [WORDS, 'packs'], reverse: [WORDS, 'packs'], word: [WORDS, 'packs'], movie: [MOVIES, 'movies'] };
@@ -137,10 +139,10 @@ async function change(mine, work, used) {
 // Puts the host's choices for a game where everybody can see them.
 const choose = (mine, game) => change(mine, (room) => {
   const way = WAYS[game] && chosenWay(game, WAYS[game]).id;
-  room.pick = { game, way, goal: RULES[game].noPoints ? 0 : goalOf(game), ...(isTimed({ game, way }) && { seconds: store.seconds }) };
+  room.pick = { game, way, goal: RULES[game].noPoints ? 0 : goalOf(game), ...(isTimed({ game, way }) && { seconds: store.seconds }), ...(HAS_TALK.includes(game) && store.talk && { talk: store.talk }) };
 });
 const start = (mine, { game, ...options }) => change(mine, (room) => {
-  begin(room, game, seated(mine.view.members).filter((p) => p.online).map(({ id, name, seat }) => ({ id, name, seat })), { ...options, ...(options.way === 'wheel' && store.wheel && wheelLabels().length > 1 && { wheel: wheelLabels() }) });
+  begin(room, game, seated(mine.view.members).filter((p) => p.online).map(({ id, name, seat }) => ({ id, name, seat })), { ...options, ...(options.way === 'wheel' && store.wheel && wheelLabels().length > 1 && { wheel: wheelLabels() }) }, now(mine));
 });
 
 async function leave(mine) {
@@ -304,6 +306,7 @@ export function roomPage(bar, code, onLeave) {
       el('h2', { class: 'big' }, t(pick.game)), el('p', { class: 'lead' }, t(`${pick.game}How`)),
       WAYS[pick.game] && wayPicker(pick.game, WAYS[pick.game], again),
       !RULES[pick.game].noPoints && [el('h2', {}, t(pick.game === 'never' ? 'fingers' : 'goal')), goalPicker(pick.game, again)],
+      HAS_TALK.includes(pick.game) && [el('h2', {}, t('talkTime')), talkPicker(again), el('p', { class: 'note' }, t('talkHow'))],
       isTimed(pick) && [el('h2', {}, t('time')), secondsPicker(again)],
       pick.way === 'wheel' && wheelEditor(() => { shown = 'lobby'.padEnd(40); draw(); }),
       PACKS[pick.game] && el('details', {}, el('summary', {}, t('packs')), packPicker(...PACKS[pick.game])),
@@ -317,7 +320,8 @@ export function roomPage(bar, code, onLeave) {
 
   function game(mine, name, slot, tabs) {
     const { members, me, host, state, secret } = mine.view;
-    const { waiting, ...rest } = slot;
+    // The counts of questions change on the page itself, so that nobody loses what they are typing.
+    const { waiting, asked, ...rest } = slot;
     const own = secret?.[name];
     const playing = slot.people.some((p) => p.id === me);
     // The secret card travels separately. Wait until both belong together.
@@ -339,7 +343,7 @@ export function roomPage(bar, code, onLeave) {
       : [over && el('p', { class: 'note' }, t('hostNext', { name: members[host]?.name ?? '…' }))];
     // An open mission has its own end button, and its result is closed here.
     const controls = name === 'mission' && !over ? [] : next;
-    const ctx = { game: slot, secret: own, me, people: slot.people, who, won, isHost: isHost && !won, waiting: waitsForMe, send, now: () => now(mine),
+    const ctx = { game: slot, secret: own, me, people: slot.people, who, won, isHost: isHost && !won, waiting: waitsForMe, send, now: () => now(mine), latest: () => mine.view.state?.slots?.[name] ?? slot,
       scores: () => el('div', {}, scoreRows(rows()), !won && slot.options.goal > 0 && el('p', { class: 'note' }, goalText(slot.game, slot.options.goal))) };
     if (won && mine.cheered !== slot.round) { mine.cheered = slot.round; play('end'); }
     put(`${name}${slot.round}${slot.phase}${Boolean(won)} `.padEnd(40) + JSON.stringify([store.lang, rest, own, waitsForMe, isHost, points, Boolean(tabs) && Object.keys(state.slots)]), () => [

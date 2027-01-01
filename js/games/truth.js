@@ -4,9 +4,12 @@ import { store } from '../store.js';
 import { createDeck } from '../random.js';
 import { playerEmoji } from '../emoji.js';
 import { award } from '../scores.js';
-import { DARES, TRUTHS } from '../content/prompts.js';
+import { chosenWay, wayPicker } from '../ways.js';
+import { DARES, TRUTHS, ofLevel } from '../content/prompts.js';
 
-const decks = { T: createDeck(TRUTHS, 'truths'), D: createDeck(DARES, 'dares') };
+export const LEVELS = [{ id: 'mixed' }, { id: 'easy' }, { id: 'bold' }];
+const level = () => chosenWay('truth', LEVELS).id;
+const decks = { T: createDeck(() => ofLevel(TRUTHS, level()), 'truths'), D: createDeck(() => ofLevel(DARES, level()), 'dares') };
 let turn = 0;
 
 export function truth({ needPlayers }) {
@@ -16,6 +19,7 @@ export function truth({ needPlayers }) {
   function ask() {
     turn %= store.players.length;
     body.replaceChildren(
+      wayPicker('truth', LEVELS, ask),
       el('div', { class: 'turn', role: 'status' }, playerEmoji(turn), el('p', {}, t('turn')), el('p', { class: 'big' }, store.players[turn])),
       el('div', { class: 'pair' },
         el('button', { class: 'pick big c-blue', type: 'button', onclick: () => show('T') }, t('T')),

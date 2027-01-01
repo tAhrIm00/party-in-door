@@ -10,7 +10,7 @@ import { SOUNDS_TO_MAKE } from '../js/content/sounds.js';
 import { BIG_IDEAS, QUESTIONS, IDEAS } from '../js/content/questions.js';
 import { MISSIONS } from '../js/content/missions.js';
 import { dealRoles, winningSide } from '../js/games/killer.js';
-import { numberPoints } from '../js/games/number.js';
+import { numberPoints, questionBonus } from '../js/games/number.js';
 import { addPoints, standings, winners } from '../js/scores.js';
 import { tiltReader } from '../js/tilt.js';
 import { allText } from '../js/i18n.js';
@@ -160,6 +160,12 @@ test('mafia deals one doctor, one detective and a mafia that starts outnumbered'
   assert.equal(winningSide(roles, [0]), 'village');
   assert.equal(winningSide(roles, [1, 2]), null);
   assert.equal(winningSide(roles, [1, 2, 3]), 'mafia');
+});
+
+test('few questions give extra points, but only for a close guess', () => {
+  assert.deepEqual([0, 1, 5, 6, 10, 11].map((asked) => questionBonus(asked, 1, 1000)), [0, 2, 2, 1, 1, 0]);
+  assert.deepEqual([3, 4, 6, 7].map((asked) => questionBonus(asked, 3, 100)), [2, 1, 1, 0]);
+  assert.equal(questionBonus(2, 0, 1000), 0);
 });
 
 test('closer number guesses are worth more', () => {

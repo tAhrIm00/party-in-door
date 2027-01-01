@@ -47,7 +47,7 @@ To test rooms, start the emulators in one terminal and point the browser test at
 - `js/ways.js`: choosing between two ways to play a game
 - `js/scores.js`: points and the winner screen
 - `js/tilt.js`: nodding for got it or pass when charades is played with the phone on a forehead. Browsers block this inside another site's frame, so the buttons always work too
-- `js/content/prompts.js`: truths, dares and the starter wheel, in both languages
+- `js/content/prompts.js`, `bold.js`: truths, dares and the starter wheel, in both languages. Cards marked bold only come up in truth or dare
 - `js/i18n.js`: all button and label texts
 - `js/emoji.js`: the emojis, and each player's colour and emoji
 - `css/app.css`: the card deck style

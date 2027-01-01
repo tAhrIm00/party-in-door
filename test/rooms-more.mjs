@@ -131,6 +131,18 @@ export async function moreRooms({ now, phones, each, shot, label }) {
   await each((one) => one.page.waitForSelector('.winner.block'));
   await other(false);
 
+  // The talk timer: nobody taps, and the vote still starts on every phone.
+  await choose('imposter');
+  await shot('room-timer-lobby');
+  await page.evaluate(async () => { (await import('/js/store.js')).store.talk = 5; });
+  await choose('imposter', 'noWord');
+  await start();
+  await each((one) => one.page.waitForSelector('.talk'));
+  await shot('room-timer');
+  await each((one) => one.see('tapVote'));
+  await page.evaluate(async () => { (await import('/js/store.js')).store.talk = 0; });
+  await other();
+
   // Two truths and a lie.
   await choose('lie');
   await start();

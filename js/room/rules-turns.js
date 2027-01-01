@@ -4,7 +4,7 @@ import { createDeck, randomInt } from '../random.js';
 import { packDealer } from '../packs.js';
 import { WORDS } from '../content/words.js';
 import { FORBIDDEN } from '../content/forbidden.js';
-import { DARES, WHEEL } from '../content/prompts.js';
+import { DARES, WHEEL, ofLevel } from '../content/prompts.js';
 import { SCALES } from '../content/scales.js';
 import { missing } from './help.js';
 
@@ -69,7 +69,7 @@ export const charades = timed({ deal: dealWord });
 export const reverse = timed({ deal: dealWord, least: 3, sees: (id, busy) => id !== busy });
 export const forbidden = timed({ deal: createDeck(FORBIDDEN, 'forbidden'), slips: true });
 
-const dealDare = createDeck(DARES, 'dares');
+const dealDare = createDeck(() => ofLevel(DARES, 'easy'), 'dares');
 export const spin = {
   least: 2,
   begin: (ids, { way = 'bottle', wheel }) => ({ phase: 'spin', way, turn: 0, wheel: wheel ?? null }),

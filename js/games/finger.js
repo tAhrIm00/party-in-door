@@ -4,13 +4,13 @@ import { store } from '../store.js';
 import { randomInt, createDeck } from '../random.js';
 import { award, keepsScore, peopleButtons } from '../scores.js';
 import { openDialog } from '../dialog.js';
-import { DARES } from '../content/prompts.js';
+import { DARES, ofLevel } from '../content/prompts.js';
 import { playerEmoji } from '../emoji.js';
 
 const HOLD_SECONDS = 3;
 const REVEAL_MS = 1400;
 const MAX_FINGERS = 10;
-const deal = createDeck(DARES, 'dares');
+const deal = createDeck(() => ofLevel(DARES, 'easy'), 'dares');
 let byName = !(navigator.maxTouchPoints > 1);
 
 export function finger({ onLeave, needPlayers, rerender }) {

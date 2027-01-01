@@ -51,9 +51,68 @@ test('imposter: nobody learns the odd one before every vote is in', () => {
       assert.equal(g.move(id, 'vote', { id }), false, 'no vote for yourself');
       assert.equal(g.move(id, 'vote', { id: id === odd ? ids.find((x) => x !== odd) : odd }), true);
     }
-    assert.equal(g.seen().odd, odd);
+    // Everybody now knows who it was, but only the imposter sees the words to pick from.
+    assert.deepEqual([g.seen().phase, g.seen().odd, g.seen().waiting, g.seen().common], ['steal', odd, [odd], undefined]);
+    assert.ok(ids.every((id) => (id === odd) === Boolean(g.mine(id).choices)));
+    const { choices } = g.mine(odd);
+    const right = choices.findIndex((word) => word.en === g.data().common.en);
+    assert.deepEqual([choices.length, new Set(choices.map((word) => word.en)).size, right >= 0], [12, 12, true]);
+    assert.ok(!choices.some((word) => word.en === g.data().other?.en));
+    assert.equal(g.move(ids.find((id) => id !== odd), 'steal', { n: right }), false);
+    for (const n of [12, -1, 'length', undefined]) assert.equal(g.move(odd, 'steal', { n }), false);
+    g.move(odd, 'steal', { n: (right + 1) % 12 });
+    assert.deepEqual([g.seen().phase, g.seen().stolen, g.seen().picked.en], ['result', false, choices[(right + 1) % 12].en]);
     assert.deepEqual(g.points(), ids.map((id) => (id === odd ? 0 : 1)));
     assert.equal(g.move('b', 'vote', { id: odd }), false, 'a late vote changes nothing');
+  }
+});
+
+test('imposter: picking the right word after being caught wins after all', () => {
+  for (const pick of [true, false]) {
+    const g = play('imposter', 'noWord');
+    const { odd, common } = g.data();
+    ready(g);
+    ids.forEach((id) => g.move(id, 'vote', { id: id === odd ? ids.find((x) => x !== odd) : odd }));
+    if (pick) g.move(odd, 'steal', { n: g.mine(odd).choices.findIndex((word) => word.en === common.en) });
+    else { assert.equal(g.move('b', 'goOn'), false); g.move('a', 'goOn'); }
+    assert.equal(g.seen().stolen, pick);
+    assert.deepEqual(g.points(), ids.map((id) => ((id === odd) === pick ? (pick ? 2 : 1) : 0)));
+  }
+});
+
+test('the talk timer starts the vote, and not before the time is up', () => {
+  const at = (room, kind, now, from = 'b', more) => act(room, from, { slot: 'main', round: room.slots.main.round, kind, ...more }, 'a', now);
+  for (const [game, way, phase] of [['imposter', 'noWord', 'talk'], ['killer', 'wink', 'wink'], ['killer', 'mafia', 'night']]) {
+    const room = newRoom();
+    begin(room, game, people, { way, talk: 60 }, 1000);
+    const seen = () => publicState(room).slots.main;
+    let from = 1000;
+    if (phase === 'night') { from = 9000; assert.equal(seen().ends, undefined); at(room, 'goOn', from, 'a'); if (seen().phase !== 'day') continue; }
+    assert.equal(seen().ends, from + 60000, `${game} ${way}`);
+    assert.equal(at(room, 'time', from + 50000), false);
+    assert.equal(seen().phase, phase === 'night' ? 'day' : phase);
+    at(room, 'time', from + 60000);
+    assert.deepEqual([seen().phase, seen().ends], ['vote', undefined]);
+    if (way !== 'wink') continue;
+    at(room, 'goOn', 90000, 'a');
+    assert.deepEqual([seen().phase, seen().ends], ['wink', 150000], 'the time starts again after the vote');
+    // Somebody who just got a wink drops out first.
+    const bad = ids.find((id) => room.slots.main.data.roles[id] === 'killer');
+    at(room, 'wink', 149000, bad, { id: ids.find((id) => id !== bad) });
+    assert.equal(at(room, 'time', 150000), false);
+    at(room, 'time', 154000);
+    assert.deepEqual([seen().phase, seen().out.length], ['vote', 1]);
+  }
+  const g = play('imposter', 'noWord');
+  assert.equal(g.move('b', 'time'), false, 'without a timer nothing starts by itself');
+});
+
+test('truth or dare: the level decides which cards come up', () => {
+  for (const way of ['easy', 'bold', 'mixed']) {
+    const g = play('truth', way);
+    const found = new Set();
+    for (let i = 0; i < 60; i++) { const who = ids[g.data().turn]; g.move(who, 'pick', { what: i % 2 ? 'T' : 'D' }); found.add(Boolean(g.seen().card.bold)); g.move(who, 'skip'); }
+    assert.deepEqual([...found].sort(), { easy: [false], bold: [true], mixed: [false, true] }[way]);
   }
 });
 
@@ -81,15 +140,16 @@ test('number: each player sees every number but their own', () => {
   assert.equal(g.seen().most, 1000);
   for (const n of [1, 2, 1]) assert.equal(g.move('b', 'asked', { n }), true);
   for (const n of [1, 3, -1, 'x', undefined]) assert.equal(g.move('b', 'asked', { n }), false);
-  assert.deepEqual([g.mine('b').asked, g.mine('a').asked], [1, 0]);
+  assert.deepEqual([g.seen().asked.b, g.seen().asked.a], [1, 0]);
   for (const n of [0, 1001]) assert.equal(g.move('a', 'guess', { n }), false);
   for (const id of ids) g.move(id, 'guess', { n: g.data().numbers[id] });
   assert.equal(g.move('b', 'asked', { n: 2 }), false);
   assert.equal(g.seen().asked.b, 1);
+  assert.deepEqual([g.seen().earned.b, g.seen().bonus.b, g.seen().earned.a], [5, 2, 3], 'nothing extra when no question was counted');
   const small = play('number', 'toHundred');
   assert.ok(Object.values(small.data().numbers).every((n) => n <= 100));
   assert.equal(small.move('a', 'guess', { n: 101 }), false);
-  assert.deepEqual(g.points(), [3, 3, 3, 3, 3]);
+  assert.deepEqual(g.points(), [3, 5, 3, 3, 3]);
 });
 
 test('truth or dare: only the player whose turn it is can move', () => {

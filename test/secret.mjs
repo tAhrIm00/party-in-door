@@ -60,6 +60,12 @@ export async function secretGames({ page, shot, size, lang }) {
   await press('voteNow');
   await shot('imposter-vote');
   await page.click(`main .who-list button:has-text("${odd}")`);
+  // Caught, but one try to pick the right word is left. A wrong one changes nothing.
+  assert.equal(await page.locator('.options button').count(), 12);
+  assert.equal(await page.locator(`.options button:text-is("${oddWord}")`).count(), 0);
+  await shot('imposter-steal');
+  const common = kinds.find((k) => k !== oddWord);
+  await page.locator('.options button').filter({ hasNotText: common }).first().click();
   assert.deepEqual(await scores(), Object.fromEntries(NAMES.map((n) => [n, n === odd ? 0 : 1])));
   assert.equal(await page.textContent('.turn .big'), odd);
   await shot('imposter-result');
@@ -74,6 +80,25 @@ export async function secretGames({ page, shot, size, lang }) {
   await press('voteNow');
   await press('tieVote');
   assert.equal((await scores())[fake[0][0]], (fake[0][0] === odd ? 0 : 1) + 2);
+
+  // The talk timer goes to the vote by itself, and a caught imposter who picks the right word wins.
+  await press('playAgain');
+  await page.click('.chips .btn:has-text("' + (say.minutes.replace('{n}', say.other === 'English' ? '১' : '1')) + '")');
+  await press('start');
+  const timed = await passAround(5, '', cardText);
+  const hidden = timed.find(([, w]) => w === say.theImposter)[0];
+  await shot('imposter-timer');
+  await page.clock.runFor(50000);
+  assert.equal(await page.locator('.talk').count(), 1);
+  await page.clock.runFor(11000);
+  assert.equal(await page.locator('.talk').count(), 0);
+  const had = (await scores().catch(() => ({})))[hidden];
+  await page.click(`main .who-list button:has-text("${hidden}")`);
+  await page.click(`.options button:text-is("${timed.find(([, w]) => w !== say.theImposter)[1]}")`);
+  await page.waitForSelector('.scores');
+  assert.ok(!had && (await page.textContent('main')).includes(say.stole.replace('{name}', hidden)));
+  await shot('imposter-stole');
+  await page.evaluate(async () => { const { store, save } = await import('/js/store.js'); store.talk = 0; save(); });
 
   // Stopping halfway goes back to the start.
   await press('playAgain');

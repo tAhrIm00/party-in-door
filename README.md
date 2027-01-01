@@ -41,7 +41,7 @@ To test rooms, start the emulators in one terminal and point the browser test at
 
 - `js/app.js`: the list of games, the home screen and the player list
 - `js/games/`: one file per game. `round.js` runs the three timed word games
-- `js/content/words.js`, `more-words.js`, `forbidden.js`, `movies.js`: the word packs, banned words and emoji film clues
+- `js/content/words.js`, `more-words.js`, `new-packs.js` (Bangla memes, online stars, sayings and more), `forbidden.js`, `movies.js`: the word packs, banned words and emoji film clues
 - `js/packs.js`: choosing packs and dealing from them
 - `js/secret.js`: passing one phone around so each player sees a private card. `js/games/odd.js` runs imposter and odd question out
 - `js/ways.js`: choosing between two ways to play a game
@@ -54,7 +54,7 @@ To test rooms, start the emulators in one terminal and point the browser test at
 
 ## New content
 
-- Saved content is in `js/content/`, one list per game, each line in English and Bangla. To add something, add a line. `npm test` finds repeats and missing translations. Seasonal and trending words go in the `trending` pack of `words.js`.
+- Saved content is in `js/content/`, one list per game, each line in English and Bangla. To add something, add a line. There are no Bangla films anywhere, also not in the live content. `npm test` finds repeats and missing translations. Seasonal and trending words go in the `trending` pack of `words.js`.
 - Nothing repeats until the rest of its list was used: `js/seen.js` remembers on the phone what was dealt, games that use the same words share that memory, and in a room it moves along when another phone takes over.
 - In a room a vote starts when everybody taps "I'm ready to vote". The host can only go on without somebody once more than half are ready.
 - Live content comes from `functions/api/fresh.js`, which runs on Cloudflare. Every six hours it reads what is popular on Wikipedia (names from Wikidata, CC0) and asks a free AI (Gemma 4 on Workers AI) for new truths, dares, missions and never have I ever lines. `js/fresh.js` mixes them into the games. It sends nothing about the players.

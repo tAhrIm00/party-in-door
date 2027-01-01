@@ -10,7 +10,10 @@ function load() {
 
 const ids = (value, start) => (Array.isArray(value) && value.length && value.every((id) => typeof id === 'string') ? value : start);
 
-const START = ['actions', 'animals', 'jobs', 'cartoons', 'things', 'trending'];
+// The packs that are on when somebody opens the app for the first time.
+const START = ['memes', 'school', 'sports', 'actions', 'animals', 'jobs', 'cartoons', 'things', 'trending'];
+// Bangla films were taken out. Whoever had them on gets what took their place, and everybody gets the Bangla memes once.
+const noFilms = (list, instead) => [...new Set(list.map((id) => (id === 'bangla' ? instead : id)))];
 
 const saved = load();
 export const store = {
@@ -18,10 +21,10 @@ export const store = {
   players: Array.isArray(saved.players) ? saved.players.filter((p) => typeof p === 'string').slice(0, MAX_PLAYERS) : [],
   me: typeof saved.me === 'string' ? saved.me : '',
   room: typeof saved.room === 'string' ? saved.room : '',
-  // Everybody starts with the trending pack, also those who chose their packs before there was one.
-  packs: saved.news ? ids(saved.packs, START) : [...new Set([...ids(saved.packs, START), 'trending'])],
-  news: true,
-  movies: ids(saved.movies, ['hollywood', 'bollywood', 'bangla', 'animated']),
+  // Packs that came later are switched on once, also for those who chose their packs before.
+  packs: saved.memes ? ids(saved.packs, START) : [...new Set([...noFilms(ids(saved.packs, START), 'creators'), 'memes', 'trending'])],
+  memes: true,
+  movies: noFilms(ids(saved.movies, ['hollywood', 'bollywood', 'animated', 'shows']), 'shows'),
   seconds: [60, 90, 120].includes(saved.seconds) ? saved.seconds : 60,
   talk: [60, 120, 180, 300].includes(saved.talk) ? saved.talk : 0,
   ways: saved.ways && typeof saved.ways === 'object' ? saved.ways : {},

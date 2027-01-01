@@ -72,7 +72,7 @@ export async function wordGames({ page, shot, size, lang }) {
 
   // Every pack: the longest titles still fit.
   await page.click('.chips[aria-label] >> nth=1 >> .btn >> nth=0');
-  assert.equal(await page.locator('.chips .btn[aria-pressed=true]').count(), 19);
+  assert.equal(await page.locator('.chips .btn[aria-pressed=true]').count(), 24);
   await start();
   for (let i = 0; i < 40; i++) {
     const text = await page.textContent('.word .big');

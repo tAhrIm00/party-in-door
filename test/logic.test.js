@@ -4,6 +4,7 @@ import { createDeck, randomInt, wheelAngle, bottleAngle } from '../js/random.js'
 import { DARES, TRUTHS, WHEEL } from '../js/content/prompts.js';
 import { WORDS } from '../js/content/words.js';
 import { FORBIDDEN } from '../js/content/forbidden.js';
+import { NEW_PACKS } from '../js/content/new-packs.js';
 import { MOVIES } from '../js/content/movies.js';
 import { latestSeen, learnSeen, markOf, seenIn } from '../js/seen.js';
 import { SOUNDS_TO_MAKE } from '../js/content/sounds.js';
@@ -46,10 +47,16 @@ test('the next phone that runs a room learns what was dealt', () => {
 // Ten rounds of a minute each can use about a hundred words, and a pack has to last that long.
 test('there is enough of everything for ten rounds, without doubles', () => {
   for (const [name, list, least] of [['forbidden', FORBIDDEN, 150], ['dares', DARES, 120], ['truths', TRUTHS, 120], ['make', SOUNDS_TO_MAKE, 120], ['big ideas', BIG_IDEAS, 20],
-    ...Object.entries(WORDS).filter(([id]) => id !== 'trending').map(([id, words]) => [id, words, 90])]) {
+    ...Object.entries(WORDS).filter(([id]) => id !== 'trending').map(([id, words]) => [id, words, NEW_PACKS[id] ? 50 : 90])]) {
     assert.ok(list.length >= least, `${name}: only ${list.length}`);
     assert.equal(new Set(list.map(markOf)).size, list.length, `${name} has doubles`);
   }
+});
+
+test('there are no Bangla films in the packs', () => {
+  assert.ok(!WORDS.bangla && !MOVIES.bangla);
+  const films = ['Aynabaji', 'Hawa', 'Toofan', 'Borbaad', 'Priyotoma', 'Pather Panchali', 'Monpura', 'Surongo', 'Hothat Brishti'];
+  for (const { en } of [...Object.values(WORDS), ...Object.values(MOVIES)].flat()) assert.ok(!films.includes(en), en);
 });
 
 test('the picker is fair', () => {

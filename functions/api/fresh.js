@@ -8,7 +8,7 @@ export const KINDS = { DARE: 'dares', TRUTH: 'truths', NEVER: 'never', MISSION: 
 
 export async function onRequestGet({ request, env, waitUntil }) {
   // One answer for everybody near the same data centre, whatever is typed after the address. A new `v` drops the saved answers.
-  const key = new Request(new URL(`/api/fresh?v=3&part=${Math.floor(Date.now() / (HOURS * 36e5))}`, request.url));
+  const key = new Request(new URL(`/api/fresh?v=4&part=${Math.floor(Date.now() / (HOURS * 36e5))}`, request.url));
   const saved = await caches.default.match(key);
   if (saved) return saved;
   // Anybody who asks while the first answer is being made gets an empty one, so the free allowance is spent once.
@@ -57,7 +57,9 @@ async function trends() {
 const known = ({ kind, pages }, lang) => lang === 'bn' || pages >= (kind === 'person' ? 45 : 8);
 
 const FILM = 'film';
-const KIND_QUERY = [[FILM, 'Q11424'], ['tv', 'Q5398426'], ['game', 'Q7889']].map(([kind, id]) => `{ ?i wdt:P31/wdt:P279* wd:${id} BIND("${kind}" AS ?k) }`).join(' UNION ');
+// The owner of the app does not want Bangla films: nothing in Bangla (Q9610), and nothing from Bangladesh (Q902).
+const NO_BANGLA_FILMS = 'MINUS { ?i wdt:P364 wd:Q9610 } MINUS { ?i wdt:P407 wd:Q9610 } MINUS { ?i wdt:P495 wd:Q902 }';
+const KIND_QUERY = [[FILM, 'Q11424'], ['tv', 'Q5398426'], ['game', 'Q7889']].map(([kind, id]) => `{ ?i wdt:P31/wdt:P279* wd:${id} BIND("${kind}" AS ?k) ${kind === FILM ? NO_BANGLA_FILMS : ''} }`).join(' UNION ');
 // Living actors, singers, sports players and YouTubers. No politicians and no adult performers.
 const PEOPLE = '{ ?i wdt:P31 wd:Q5 ; wdt:P106 ?o . VALUES ?o { wd:Q33999 wd:Q10800557 wd:Q10798782 wd:Q177220 wd:Q937857 wd:Q12299841 wd:Q17125263 wd:Q10833314 } BIND("person" AS ?k) '
   + 'MINUS { ?i wdt:P570 ?d } MINUS { ?i wdt:P106 wd:Q82955 } MINUS { ?i wdt:P106 wd:Q488111 } }';
@@ -93,7 +95,7 @@ export function tidyWords(rows) {
 
 const SYSTEM = `You write short prompts for a party game played by teenagers and adults in Bangladesh, in one room.
 Write each prompt in simple English and in natural, everyday Bangladeshi Bangla (say it the way friends talk, with "তুমি", not a word-for-word translation).
-Be funny, specific and fresh. Never write anything about sex, kissing, romance dares, alcohol, smoking, drugs, religion, politics, death, body shape, money bets, or anything that could hurt, scare or shame someone.
+Be funny, specific and fresh. Never write anything about sex, kissing, romance dares, alcohol, smoking, drugs, religion, politics, death, body shape, money bets, or anything that could hurt, scare or shame someone. Never mention Bangla films or their actors. Bangla memes and everyday life are welcome.
 Dares must be safe to do in a living room with no objects, no eating or drinking, no running, no climbing, no phone calls and no touching other people or their things.`;
 const ASK = `Write 12 DARE, 12 TRUTH, 12 NEVER and 8 MISSION lines. One prompt per line, exactly like these examples:
 DARE | Do cricket commentary on whatever the group is doing now | সবাই এখন যা করছে, তার ক্রিকেট ধারাভাষ্য দাও
@@ -107,7 +109,7 @@ Do not repeat the examples. Under 90 characters each. No numbering, no headings,
 
 // A few of these go into every request, so that each batch is about something else.
 const THEMES = ['cousins', 'exams', 'a wedding feast', 'group chats', 'power cuts', 'cricket', 'football fans', 'fuchka', 'winter mornings', 'Eid shopping', 'rickshaw rides', 'traffic jams', 'teachers', 'neighbours', 'pets', 'cooking disasters', 'video games',
-  'selfies', 'horror films', 'K-dramas', 'anime', 'old cartoons', 'superheroes', 'aliens', 'robots and AI', 'time travel', 'village visits', 'rainy days', 'mothers’ sayings', 'lost things', 'bad haircuts', 'sleeping late', 'long journeys', 'dreams', 'songs', 'memes'];
+  'selfies', 'horror films', 'K-dramas', 'anime', 'old cartoons', 'superheroes', 'aliens', 'robots and AI', 'time travel', 'village visits', 'rainy days', 'mothers’ sayings', 'lost things', 'bad haircuts', 'sleeping late', 'long journeys', 'dreams', 'songs', 'memes', 'online shopping', 'food vloggers', 'landlords', 'tea stalls', 'village fairs', 'football in the rain', 'school picnics', 'old phones', 'family WhatsApp groups', 'street food', 'funny proverbs', 'mosquitoes', 'bus helpers', 'group photos', 'birthdays', 'lost chargers'];
 
 async function write(env, words) {
   if (!env.AI) throw new Error('no AI is set up');

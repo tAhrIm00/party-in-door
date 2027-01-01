@@ -427,67 +427,6 @@ Housefull | হাউসফুল
 Dhamaal | ধামাল
 Student of the Year | স্টুডেন্ট অব দ্য ইয়ার
 OMG: Oh My God! | ও মাই গড`,
-  bangla: `
-Apur Sansar | অপুর সংসার
-Aparajito | অপরাজিত
-Charulata | চারুলতা
-Jalsaghar | জলসাঘর
-Joi Baba Felunath | জয় বাবা ফেলুনাথ
-Nayak | নায়ক
-Meghe Dhaka Tara | মেঘে ঢাকা তারা
-Saptapadi | সপ্তপদী
-Harano Sur | হারানো সুর
-Agantuk | আগন্তুক
-Ghare Baire | ঘরে বাইরে
-Chokher Bali | চোখের বালি
-Autograph | অটোগ্রাফ
-Baishe Srabon | বাইশে শ্রাবণ
-Chotushkone | চতুষ্কোণ
-Bhooter Bhabishyat | ভূতের ভবিষ্যৎ
-Jaatishwar | জাতিস্মর
-Praktan | প্রাক্তন
-Belaseshe | বেলাশেষে
-Posto | পোস্ত
-Paglu | পাগলু
-Challenge | চ্যালেঞ্জ
-Khokababu | খোকাবাবু
-Amazon Obhijaan | আমাজন অভিযান
-Mukh O Mukhosh | মুখ ও মুখোশ
-Ora Egaro Jon | ওরা ১১ জন
-Golapi Ekhon Traine | গোলাপী এখন ট্রেনে
-Sareng Bou | সারেং বউ
-Surja Dighal Bari | সূর্য দীঘল বাড়ী
-Dipu Number Two | দীপু নাম্বার টু
-Padma Nadir Majhi | পদ্মা নদীর মাঝি
-Shonkhonil Karagar | শঙ্খনীল কারাগার
-Amar Bondhu Rashed | আমার বন্ধু রাশেদ
-Guerrilla | গেরিলা
-Joyjatra | জয়যাত্রা
-Shyamol Chhaya | শ্যামল ছায়া
-Ghetuputra Komola | ঘেটুপুত্র কমলা
-Chandrokotha | চন্দ্রকথা
-Hajar Bochhor Dhore | হাজার বছর ধরে
-Third Person Singular Number | থার্ড পারসন সিঙ্গুলার নাম্বার
-Chorabali | চোরাবালি
-Piprabidya | পিঁপড়াবিদ্যা
-Doob | ডুব
-Bapjaner Bioscope | বাপজানের বায়োস্কোপ
-Krishnopokkho | কৃষ্ণপক্ষ
-Oggatonama | অজ্ঞাতনামা
-Swapnajaal | স্বপ্নজাল
-Poramon | পোড়ামন
-Poramon 2 | পোড়ামন ২
-Shikari | শিকারি
-Nabab | নবাব
-Password | পাসওয়ার্ড
-Bir | বীর
-No Dorai | ন ডরাই
-Kathbirali | কাঠবিড়ালী
-Rehana Maryam Noor | রেহানা মরিয়ম নূর
-Din: The Day | দিন: দ্য ডে
-Operation Sundarbans | অপারেশন সুন্দরবন
-Nolok | নোলক
-Rajkumar | রাজকুমার`,
   tv: `
 Doctor Who | ডক্টর হু
 House | হাউস

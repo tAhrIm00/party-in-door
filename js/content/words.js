@@ -1,6 +1,7 @@
 // Words for charades, reverse charades and the random word game. The rules for prompts in the README
 // apply here too. Titles and names are used as plain text only, with no pictures.
 // More words for these packs are in more-words.js. To add a pack: add its words here and its name to i18n.js as `pack_<id>`.
+import { NEW_PACKS } from './new-packs.js';
 import { MORE } from './more-words.js';
 
 const PACKS = {
@@ -75,16 +76,6 @@ const PACKS = {
     ['Munna Bhai M.B.B.S.', 'মুন্না ভাই এমবিবিএস'], ['Zindagi Na Milegi Dobara', 'জিন্দেগি না মিলেগি দোবারা'], ['Yeh Jawaani Hai Deewani', 'ইয়ে জওয়ানি হ্যায় দিওয়ানি'], ['Bhool Bhulaiyaa', 'ভুল ভুলাইয়া'],
     ['Devdas', 'দেবদাস'], ['Ra.One', 'রা.ওয়ান'], ['Singham', 'সিংহম'], ['Dabangg', 'দাবাং'],
     ['Welcome', 'ওয়েলকাম'], ['Rockstar', 'রকস্টার'], ['Queen', 'কুইন'], ['Barfi!', 'বরফি!'],
-  ],
-  bangla: [
-    ['Hawa', 'হাওয়া'], ['Aynabaji', 'আয়নাবাজি'], ['Toofan', 'তুফান'], ['Borbaad', 'বরবাদ'], ['Priyotoma', 'প্রিয়তমা'], ['Taandob', 'তাণ্ডব'], ['Beder Meye Josna', 'বেদের মেয়ে জোসনা'],
-    ['Surongo', 'সুড়ঙ্গ'], ['Poran', 'পরাণ'], ['Utshob', 'উৎসব'], ['Dhaka Attack', 'ঢাকা অ্যাটাক'], ['Monpura', 'মনপুরা'], ['Debi', 'দেবী'], ['Keyamat Theke Keyamat', 'কেয়ামত থেকে কেয়ামত'],
-    ['Bonolota Express', 'বনলতা এক্সপ্রেস'], ['Daagi', 'দাগি'], ['Pather Panchali', 'পথের পাঁচালী'], ['Hirak Rajar Deshe', 'হীরক রাজার দেশে'], ['Goopy Gyne Bagha Byne', 'গুপী গাইন বাঘা বাইন'], ['Chhutir Ghonta', 'ছুটির ঘণ্টা'],
-    ['Dom', 'দম'], ['Roid', 'রইদ'], ['Pressure Cooker', 'প্রেশার কুকার'], ['Prince', 'প্রিন্স'],
-    ['Rakkhosh', 'রাক্ষস'], ['Bonolota Sen', 'বনলতা সেন'], ['Shonar Kella', 'সোনার কেল্লা'], ['Chander Pahar', 'চাঁদের পাহাড়'],
-    ['Aguner Poroshmoni', 'আগুনের পরশমণি'], ['Srabon Megher Din', 'শ্রাবণ মেঘের দিন'], ['Molla Barir Bou', 'মোল্লা বাড়ির বউ'], ['Matir Moyna', 'মাটির ময়না'],
-    ['Television', 'টেলিভিশন'], ['Jibon Theke Neya', 'জীবন থেকে নেয়া'], ['Titas Ekti Nadir Naam', 'তিতাস একটি নদীর নাম'], ['Moner Majhe Tumi', 'মনের মাঝে তুমি'],
-    ['Hothat Brishti', 'হঠাৎ বৃষ্টি'], ['Ontorjatra', 'অন্তর্যাত্রা'], ['Agnee', 'অগ্নি'], ['Damal', 'দামাল'],
   ],
   tv: [
     ['Squid Game', 'স্কুইড গেম'], ['Stranger Things', 'স্ট্রেঞ্জার থিংস'], ['Wednesday', 'ওয়েনসডে'], ['Friends', 'ফ্রেন্ডস'], ['Mr. Bean', 'মিস্টার বিন'], ['Money Heist', 'মানি হাইস্ট'], ['Sherlock', 'শার্লক'],
@@ -170,4 +161,4 @@ const PACKS = {
   ],
 };
 
-export const WORDS = Object.fromEntries(Object.entries(PACKS).map(([pack, list]) => [pack, [...list, ...(MORE[pack] ?? [])].map(([en, bn]) => ({ pack, en, bn }))]));
+export const WORDS = Object.fromEntries(Object.entries({ ...NEW_PACKS, ...PACKS }).map(([pack, list]) => [pack, [...list, ...(MORE[pack] ?? [])].map(([en, bn]) => ({ pack, en, bn }))]));

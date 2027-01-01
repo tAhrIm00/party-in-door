@@ -5,7 +5,9 @@ import { DARES, TRUTHS } from './content/prompts.js';
 import { NEVER } from './content/never.js';
 import { MISSIONS } from './content/missions.js';
 
-const KEY = 'partyindoor.fresh';
+// The number went up when Bangla films were taken out, so that saved ones do not stay behind.
+const KEY = 'partyindoor.fresh2';
+try { localStorage.removeItem('partyindoor.fresh'); } catch { /* storage is blocked */ }
 const KEEP = 60;
 const WAIT = 3 * 36e5;
 const LISTS = { words: WORDS.trending, dares: DARES, truths: TRUTHS, never: NEVER, missions: MISSIONS };
